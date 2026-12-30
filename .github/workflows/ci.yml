@@ -1,5 +1,6 @@
 name: ci
 on:
+  workflow_dispatch:
   pull_request:
     branches: [develop, main]
     types: [opened, synchronize, reopened, edited]
@@ -52,6 +53,8 @@ jobs:
         with:
           command: check licenses advisories
   ci-ok:
+    # Manual runs skip PR policy and cannot satisfy the protected branch check.
+    name: ${{ github.event_name == 'workflow_dispatch' && 'manual-ci-ok' || 'ci-ok' }}
     needs: [policy, check, deny]
     if: always()
     runs-on: ubuntu-latest
