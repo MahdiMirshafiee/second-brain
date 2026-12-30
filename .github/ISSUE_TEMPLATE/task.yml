@@ -1,0 +1,14 @@
+name: Task or feature
+description: One unit of work, one branch, one PR
+body:
+  - type: textarea
+    id: goal
+    attributes: { label: Goal }
+    validations: { required: true }
+  - type: textarea
+    id: done
+    attributes: { label: Done when }
+    validations: { required: true }
+  - type: textarea
+    id: paths
+    attributes: { label: Crates or paths touched }

@@ -1,0 +1,9 @@
+[package]
+name = "sb-storage-pg"
+description = "Server storage: PostgreSQL, pgvector, pg_search"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]

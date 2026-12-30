@@ -1,0 +1,15 @@
+name: Model suggestion
+description: Propose a local model for evaluation
+body:
+  - type: input
+    id: source
+    attributes: { label: Model card URL }
+    validations: { required: true }
+  - type: input
+    id: license
+    attributes: { label: Model license }
+    validations: { required: true }
+  - type: textarea
+    id: use-case
+    attributes: { label: "Use case, supported languages and hardware requirements" }
+    validations: { required: true }

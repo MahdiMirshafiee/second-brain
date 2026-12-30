@@ -1,0 +1,8 @@
+{
+  "appName": "Second Brain",
+  "coreUnavailable": "Cannot reach the app core. Restart the app.",
+  "crashed": "Something went wrong. Restart the app.",
+  "switchLanguage": "فارسی",
+  "tagline": "Your notes, on your own device.",
+  "version": "Version {{version}}"
+}

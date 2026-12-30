@@ -1,0 +1,9 @@
+[package]
+name = "sb-storage-sqlite"
+description = "Local storage: SQLite, sqlite-vec, FTS5, graph cache"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]

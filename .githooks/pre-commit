@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+branch="$(git symbolic-ref --short -q HEAD || true)"
+if [[ "$branch" = main || "$branch" = develop ]]; then
+  echo "✖ do not commit on $branch; create a task branch" >&2; exit 1
+fi
+if git diff --cached --name-only --diff-filter=ACM | grep -E '(^|/)\.env$|\.(pem|key)$'; then
+  echo "✖ secret-looking file staged" >&2; exit 1
+fi
+if git diff --cached --name-only | grep -q '\.rs$'; then cargo fmt --all --check; fi

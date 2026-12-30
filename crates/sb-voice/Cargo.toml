@@ -1,0 +1,9 @@
+[package]
+name = "sb-voice"
+description = "Speech to text, text to speech and live voice"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
