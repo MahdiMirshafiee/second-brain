@@ -1,0 +1,35 @@
+{
+  "commands": [
+    {"command":"select_vault"},
+    {"command":"list_notes"},
+    {"command":"read_note","args":{"path":"کار/ایده.md"}},
+    {"command":"create_note","args":{"path":"کار/ایده.md","markdown":"سلام"}},
+    {"command":"save_note","args":{"path":"کار/ایده.md","markdown":"سلام [[Rust]]","expectedRevision":"r1"}},
+    {"command":"link_graph"}
+  ],
+  "results": {
+    "select_vault": true,
+    "list_notes": ["کار/ایده.md","Rust.md","a/X.md","b/X.md"],
+    "read_note": {"path":"کار/ایده.md","markdown":"سلام","revision":"r1"},
+    "create_note": "r1",
+    "save_note": "r2",
+    "link_graph": {
+      "nodes":["کار/ایده.md","Rust.md","a/X.md","b/X.md"],
+      "links":[
+        {"status":"resolved","source":"کار/ایده.md","target":"Rust.md"},
+        {"status":"missing","source":"Rust.md","title":"کتاب"},
+        {"status":"ambiguous","source":"Rust.md","title":"X","candidates":["a/X.md","b/X.md"]}
+      ]
+    }
+  },
+  "errors": [
+    {"code":"noVault"},{"code":"invalidPath"},{"code":"notFound"},{"code":"alreadyExists"},
+    {"code":"revisionConflict"},{"code":"invalidNote"},{"code":"permissionDenied"},{"code":"io"}
+  ],
+  "changes": [
+    {"kind":"created","path":"کار/ایده.md"},
+    {"kind":"modified","path":"کار/ایده.md"},
+    {"kind":"renamed","from":"کار/ایده.md","to":"کار/طرح.md"},
+    {"kind":"deleted","path":"کار/طرح.md"}
+  ]
+}
