@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+mod snapshot;
+
 use std::{
     io::{self, Read, Write},
     path::Path,
@@ -147,13 +149,16 @@ fn is_note(name: &str) -> bool {
     let Some(stem) = name.strip_suffix(".md") else {
         return false;
     };
-    !stem.is_empty()
-        && !stem.starts_with("~$")
-        && !stem.starts_with(".#")
-        && !stem.starts_with("._")
-        && !stem.starts_with(".tmp")
-        && !stem.ends_with(".tmp")
-        && !stem.ends_with(".temp")
+    !stem.is_empty() && !temporary(stem)
+}
+
+fn temporary(name: &str) -> bool {
+    name.starts_with("~$")
+        || name.starts_with(".#")
+        || name.starts_with("._")
+        || name.starts_with(".tmp")
+        || name.ends_with(".tmp")
+        || name.ends_with(".temp")
 }
 
 impl From<io::Error> for VaultError {
