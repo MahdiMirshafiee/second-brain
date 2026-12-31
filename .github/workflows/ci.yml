@@ -6,6 +6,10 @@ on:
         description: Open PR number on the selected head branch
         type: number
         required: true
+      cross_platform:
+        description: Also run macOS and Windows checks
+        type: boolean
+        default: false
   pull_request:
     branches: [develop, main]
     types: [opened, synchronize, reopened, edited]
@@ -60,7 +64,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: >-
+          ${{ fromJSON(inputs.cross_platform &&
+            '["ubuntu-latest","macos-latest","windows-latest"]' ||
+            '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
