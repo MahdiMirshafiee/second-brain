@@ -3,7 +3,7 @@ use std::{io, path::Path};
 
 use cap_std::{ambient_authority, fs::Dir};
 
-use crate::{valid_component, NotePath, VaultError};
+use crate::{valid_component, Note, NotePath, Revision, VaultError};
 
 /// An open directory handle. Only the user-selected root needs ambient access.
 pub struct Vault {
@@ -17,6 +17,26 @@ impl Vault {
             return Err(VaultError::InvalidPath);
         }
         Ok(Self { root })
+    }
+
+    /// Read the exact UTF-8 source, even if its YAML needs repair.
+    pub fn read_note(&self, path: &NotePath) -> Result<Note, VaultError> {
+        let relative = path.as_str();
+        // Keep reads consistent with listing, including aliases into reserved folders.
+        for (end, _) in relative.match_indices('/') {
+            if !self.root.symlink_metadata(&relative[..end])?.is_dir() {
+                return Err(VaultError::InvalidPath);
+            }
+        }
+        if !self.root.symlink_metadata(relative)?.is_file() {
+            return Err(VaultError::InvalidPath);
+        }
+        let markdown = self.root.read_to_string(relative)?;
+        Ok(Note {
+            path: path.clone(),
+            revision: Revision::from_markdown(&markdown),
+            markdown,
+        })
     }
 
     /// Return portable paths in lexical order. Ignore symlinks, including internal
@@ -64,6 +84,7 @@ fn is_note(name: &str) -> bool {
 impl From<io::Error> for VaultError {
     fn from(error: io::Error) -> Self {
         match error.kind() {
+            io::ErrorKind::InvalidData => Self::InvalidNote,
             io::ErrorKind::NotFound => Self::NotFound,
             io::ErrorKind::NotADirectory | io::ErrorKind::InvalidInput => Self::InvalidPath,
             io::ErrorKind::PermissionDenied => Self::PermissionDenied,

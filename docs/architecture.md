@@ -6,8 +6,8 @@ See [PLAN.md](PLAN.md) for the design and [adr/](adr/) for later decisions.
 
 [Issue #1](https://github.com/MahdiMirshafiee/second-brain/issues/1) defines the Phase 1 wire format.
 The [Rust types](../crates/sb-vault/src/lib.rs) and [desktop types](../apps/desktop/src/services/vault.ts) share [JSON examples](../crates/sb-vault/tests/contracts.json).
-The native vault can open and enumerate notes.
-Reading, writing, watching and Tauri handlers are separate tasks.
+The native vault can open, enumerate and read notes.
+Writing, watching and Tauri handlers are separate tasks.
 
 ### Commands
 
@@ -32,6 +32,8 @@ The native layer uses a directory handle for the selected root and confines trav
 Listing skips symbolic links, reserved directories (case-insensitive), names outside the path contract and editor artifacts.
 Temporary names include stems starting with `~$`, `.#`, `._` or `.tmp`, and stems ending in `.tmp` or `.temp`.
 Results are sorted by relative path, so identical filenames in different folders stay distinct.
+`Vault::read_note` returns the complete UTF-8 source and a SHA-256 revision of its exact bytes.
+Direct reads reject symbolic links in any path component.
 Treat revisions as opaque strings scoped to the active vault and note path.
 Use the revision from the last read or write when saving and discard cached state on vault switches.
 
