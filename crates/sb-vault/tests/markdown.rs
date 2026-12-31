@@ -18,6 +18,64 @@ fn read_fixture(source: &str) -> Note {
 }
 
 #[test]
+fn preserves_bom_custom_fields_id_comments_and_mixed_line_endings() {
+    let yaml = "id: 'legacy-007' # keep\r\ntitle: سلام\r\ncustom:\r\n  tags: [rust, فارسی]\r\n  text: |\r\n    ---\r\n";
+    let prefix = format!("\u{feff}---\r\n{yaml}---\r\n");
+    let body = "# یادداشت\n```yaml\r\n---\r\nid: example\r\n---\r\n```";
+    let note = read_fixture(&format!("{prefix}{body}"));
+    let parts = note.parts().unwrap();
+    assert_eq!(parts.yaml, Some(yaml));
+    assert_eq!(parts.prefix, prefix);
+    assert_eq!(parts.body, body);
+    assert_eq!(format!("{}{}", parts.prefix, parts.body), note.markdown);
+}
+
+#[test]
+fn leaves_plain_markdown_and_fenced_yaml_in_the_body() {
+    for source in [
+        "",
+        "سلام\r\n",
+        "Title\n---\n",
+        "```yaml\n---\nx: 1\n---\n```",
+        " ---\n",
+    ] {
+        let note = read_fixture(source);
+        let parts = note.parts().unwrap();
+        assert_eq!(parts.yaml, None);
+        assert_eq!(parts.prefix, "");
+        assert_eq!(parts.body, source);
+    }
+}
+
+#[test]
+fn preserves_empty_and_comment_only_frontmatter_and_closing_fence_at_eof() {
+    for yaml in ["", "# comment\n", "key: value\n"] {
+        let note = read_fixture(&format!("---\n{yaml}..."));
+        let parts = note.parts().unwrap();
+        assert_eq!(parts.yaml, Some(yaml));
+        assert_eq!(parts.prefix, note.markdown);
+        assert!(parts.body.is_empty());
+    }
+}
+
+#[test]
+fn malformed_yaml_is_reported_without_discarding_the_source() {
+    for source in [
+        "---\nid: 7\n",
+        "---\nitems: [x,\n---\nمتن",
+        "---\nid: a\nid: b\n---\n",
+        "---\n- list\n---\n",
+    ] {
+        let note = read_fixture(source);
+        assert!(
+            matches!(note.parts(), Err(VaultError::InvalidNote)),
+            "{source:?}"
+        );
+        assert_eq!(note.markdown, source);
+    }
+}
+
+#[test]
 fn revision_tracks_exact_bytes_including_line_endings() {
     assert_eq!(
         read_fixture("abc").revision.0,

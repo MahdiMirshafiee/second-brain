@@ -4,6 +4,8 @@
 mod markdown;
 mod vault;
 
+pub use markdown::MarkdownParts;
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 pub use vault::Vault;

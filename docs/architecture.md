@@ -34,6 +34,10 @@ Temporary names include stems starting with `~$`, `.#`, `._` or `.tmp`, and stem
 Results are sorted by relative path, so identical filenames in different folders stay distinct.
 `Vault::read_note` returns the complete UTF-8 source and a SHA-256 revision of its exact bytes.
 Direct reads reject symbolic links in any path component.
+`Note::parts` recognizes an opening `---` on the first line after an optional BOM and a closing `---` or `...` on its own line.
+It exposes the original prefix, raw YAML and body without reformatting or assigning IDs.
+Concatenating the prefix and body reproduces the original file.
+Invalid or unterminated metadata returns `InvalidNote` from `parts` while the source remains available in `Note.markdown`.
 Treat revisions as opaque strings scoped to the active vault and note path.
 Use the revision from the last read or write when saving and discard cached state on vault switches.
 
