@@ -6,8 +6,8 @@ See [PLAN.md](PLAN.md) for the design and [adr/](adr/) for later decisions.
 
 [Issue #1](https://github.com/MahdiMirshafiee/second-brain/issues/1) defines the Phase 1 wire format.
 The [Rust types](../crates/sb-vault/src/lib.rs) and [desktop types](../apps/desktop/src/services/vault.ts) share [JSON examples](../crates/sb-vault/tests/contracts.json).
-The native vault can open, enumerate and read notes.
-Writing, watching and Tauri handlers are separate tasks.
+The native vault can open, enumerate, read and create notes.
+Saving edits, watching and Tauri handlers are separate tasks.
 
 ### Commands
 
@@ -38,6 +38,9 @@ Direct reads reject symbolic links in any path component.
 It exposes the original prefix, raw YAML and body without reformatting or assigning IDs.
 Concatenating the prefix and body reproduces the original file.
 Invalid or unterminated metadata returns `InvalidNote` from `parts` while the source remains available in `Note.markdown`.
+`Vault::create_note` stages and syncs a complete file in the existing parent directory.
+A hard link publishes it without replacing an occupied path, even if another writer creates that name concurrently.
+Creation requires a filesystem with hard-link support and fails safely when unavailable.
 Treat revisions as opaque strings scoped to the active vault and note path.
 Use the revision from the last read or write when saving and discard cached state on vault switches.
 
