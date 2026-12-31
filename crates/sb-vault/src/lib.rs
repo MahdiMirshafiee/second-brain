@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Markdown vault: frontmatter, atomic writes, watcher, backups
 
+mod vault;
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+pub use vault::Vault;
 
 #[derive(Debug, Error, Serialize, Deserialize)]
 #[serde(tag = "code", rename_all = "camelCase")]
@@ -30,14 +33,17 @@ pub enum VaultError {
 #[serde(try_from = "String")]
 pub struct NotePath(String);
 
+fn valid_component(name: &str) -> bool {
+    !matches!(name, "" | "." | "..")
+        && !name.eq_ignore_ascii_case(".secondbrain")
+        && !name.contains(['\\', ':', '\0'])
+}
+
 impl TryFrom<String> for NotePath {
     type Error = VaultError;
 
     fn try_from(path: String) -> Result<Self, Self::Error> {
-        if path.contains(['\\', ':', '\0'])
-            || path
-                .split('/')
-                .any(|part| matches!(part, "" | "." | ".." | ".secondbrain"))
+        if !path.split('/').all(valid_component)
             || !path.ends_with(".md")
             || path.rsplit('/').next() == Some(".md")
         {
