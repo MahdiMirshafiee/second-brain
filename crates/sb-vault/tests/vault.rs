@@ -101,7 +101,15 @@ fn skips_file_and_directory_links_and_cycles() {
     symlink_dir(outside.path(), root.path().join("escape")).unwrap();
     symlink_dir(root.path(), root.path().join("loop")).unwrap();
 
-    let notes = Vault::open(root.path()).unwrap().list_notes().unwrap();
+    let vault = Vault::open(root.path()).unwrap();
+    for alias in ["alias.md", "escape/secret.md", "loop/safe.md"] {
+        let path = NotePath::try_from(alias.to_owned()).unwrap();
+        assert!(matches!(
+            vault.read_note(&path),
+            Err(VaultError::InvalidPath)
+        ));
+    }
+    let notes = vault.list_notes().unwrap();
     assert_eq!(notes.len(), 1);
     assert_eq!(notes[0].as_str(), "safe.md");
 }

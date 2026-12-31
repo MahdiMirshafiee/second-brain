@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Markdown vault: frontmatter, atomic writes, watcher, backups
 
+mod markdown;
 mod vault;
+
+pub use markdown::MarkdownParts;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
