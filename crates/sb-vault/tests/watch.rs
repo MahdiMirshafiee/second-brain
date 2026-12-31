@@ -73,6 +73,8 @@ fn switching_vaults_disconnects_the_previous_stream() {
     let second = tempdir().unwrap();
     let mut vault = Vault::open(first.path()).unwrap();
     let old = vault.watch().unwrap();
+    fs::write(first.path().join("pending.md"), "pending").unwrap();
+    drop(vault);
     vault = Vault::open(second.path()).unwrap();
     let current = vault.watch().unwrap();
     assert!(matches!(

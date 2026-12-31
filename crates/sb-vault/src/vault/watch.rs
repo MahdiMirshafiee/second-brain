@@ -79,7 +79,7 @@ impl Vault {
             .map_err(watch_error)?;
 
         let index = Arc::new(Mutex::new(self.scan(&Index::new(), None)?));
-        let state = Arc::clone(&index);
+        let state = Arc::downgrade(&index);
         let vault = Self {
             root: self.root.try_clone()?,
             location: self.location.clone(),
@@ -90,6 +90,9 @@ impl Vault {
             .spawn(move || {
                 while let Ok(first) = pending.recv() {
                     thread::sleep(Duration::from_millis(100));
+                    let Some(state) = state.upgrade() else {
+                        break;
+                    };
                     let mut batch = vec![first];
                     batch.extend(pending.try_iter().take(CAPACITY));
                     let dirty = vault.dirty_paths(batch);
