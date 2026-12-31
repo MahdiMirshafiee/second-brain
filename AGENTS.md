@@ -176,6 +176,27 @@ Run when a section or feature is complete (not after every small edit):
 Report honestly: what was run, what passed, what was not tested.
 Never weaken, skip or delete a test to get green.
 
+### GitHub Actions
+
+Every PR targeting `develop` or `main` must pass `ci-ok`.
+The standard run checks PR policy, runs `npm run check` on Ubuntu and verifies licenses and advisories with `cargo-deny`.
+Pushes to the protected branches also run the Ubuntu and dependency checks.
+
+Request a manual cross-platform run for release PRs and changes that affect native desktop behavior, filesystem paths, watchers, packaging or platform-specific dependencies.
+Use **Actions → ci → Run workflow**, select the open PR's head branch in this repository, enter its number and enable **Also run macOS and Windows checks**.
+Leave the option off for an Ubuntu-only diagnostic run.
+GitHub excludes manual runs from required checks, so a successful `manual-ci-ok` cannot satisfy `ci-ok`.
+If automatic CI fails, fix the cause and rerun the automatic workflow or push the fix to the PR branch.
+For a cross-platform run with the GitHub CLI, substitute the branch name and PR number below.
+
+```bash
+gh workflow run ci.yml --ref "$HEAD_BRANCH" -f pr="$PR_NUMBER" -f cross_platform=true
+```
+
+Manual runs validate the PR and test its merge commit.
+Wait for every selected platform to pass on the current revision and link the run in the PR before recommending a merge.
+If a required platform fails, fix the failure and rerun the same selection.
+
 ## 11. Actions requiring prior approval
 
 - adding a dependency or changing architecture, a public contract or a DB schema
