@@ -12,8 +12,10 @@ publish = false
 [workspace.dependencies]
 anyhow = "1"
 axum = "0.8"
+cap-fs-ext = "4.0.3"
 cap-std = "4.0.3"
 flate2 = "1"
+notify = "8.2"
 sb-core = { path = "crates/sb-core" }
 serde = { version = "1", features = ["derive"] }
 serde-saphyr = { version = "3.2", default-features = false, features = ["deserialize"] }
