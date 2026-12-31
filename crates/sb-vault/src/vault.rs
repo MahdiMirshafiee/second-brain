@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+mod snapshot;
+
 use std::{
-    io::{self, Read},
+    io::{self, Read, Write},
     path::Path,
     sync::Mutex,
 };
 
 use cap_std::{
     ambient_authority,
-    fs::{Dir, OpenOptions, Permissions},
+    fs::{Dir, File, OpenOptions},
 };
 use uuid::Uuid;
 
@@ -61,7 +63,7 @@ impl Vault {
         if !is_note(name) {
             return Err(VaultError::InvalidPath);
         }
-        let staged = StagedNote::write(&dir, markdown.as_bytes(), None)?;
+        let staged = StagedFile::write(&dir, |file| file.write_all(markdown.as_bytes()))?;
         // Unlike rename, linking fails atomically if another creator won the race.
         dir.hard_link(&staged.name, &dir, name)?;
         Ok(Revision::from_markdown(markdown))
@@ -81,7 +83,7 @@ impl Vault {
     fn save_from(
         &self,
         path: &NotePath,
-        source: impl Read,
+        mut source: impl Read,
         expected_revision: &Revision,
     ) -> Result<(), VaultError> {
         let (dir, name) = self.note_parent(path)?;
@@ -93,7 +95,10 @@ impl Vault {
         if permissions.readonly() {
             return Err(VaultError::PermissionDenied);
         }
-        let mut staged = StagedNote::write(&dir, source, Some(permissions))?;
+        let mut staged = StagedFile::write(&dir, |file| {
+            io::copy(&mut source, file)?;
+            file.set_permissions(permissions)
+        })?;
 
         // Serialize the final check and rename across independently opened vaults
         // in this process. External editors do not participate in this lock.
@@ -144,13 +149,16 @@ fn is_note(name: &str) -> bool {
     let Some(stem) = name.strip_suffix(".md") else {
         return false;
     };
-    !stem.is_empty()
-        && !stem.starts_with("~$")
-        && !stem.starts_with(".#")
-        && !stem.starts_with("._")
-        && !stem.starts_with(".tmp")
-        && !stem.ends_with(".tmp")
-        && !stem.ends_with(".temp")
+    !stem.is_empty() && !temporary(stem)
+}
+
+fn temporary(name: &str) -> bool {
+    name.starts_with("~$")
+        || name.starts_with(".#")
+        || name.starts_with("._")
+        || name.starts_with(".tmp")
+        || name.ends_with(".tmp")
+        || name.ends_with(".temp")
 }
 
 impl From<io::Error> for VaultError {
@@ -166,18 +174,14 @@ impl From<io::Error> for VaultError {
     }
 }
 
-struct StagedNote<'a> {
+struct StagedFile<'a> {
     dir: &'a Dir,
     name: String,
     published: bool,
 }
 
-impl<'a> StagedNote<'a> {
-    fn write(
-        dir: &'a Dir,
-        mut source: impl Read,
-        permissions: Option<Permissions>,
-    ) -> io::Result<Self> {
+impl<'a> StagedFile<'a> {
+    fn write(dir: &'a Dir, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<Self> {
         let name = format!(".tmp-{}", Uuid::new_v4());
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
@@ -192,23 +196,20 @@ impl<'a> StagedNote<'a> {
             name,
             published: false,
         };
-        io::copy(&mut source, &mut file)?;
-        if let Some(permissions) = permissions {
-            file.set_permissions(permissions)?;
-        }
+        write(&mut file)?;
         file.sync_all()?;
         Ok(staged)
     }
 }
 
-impl Drop for StagedNote<'_> {
+impl Drop for StagedFile<'_> {
     fn drop(&mut self) {
         if self.published {
             return;
         }
         if let Err(error) = self.dir.remove_file(&self.name) {
             if error.kind() != io::ErrorKind::NotFound {
-                tracing::warn!(kind = ?error.kind(), "failed to remove staged note");
+                tracing::warn!(kind = ?error.kind(), "failed to remove staged file");
             }
         }
     }
