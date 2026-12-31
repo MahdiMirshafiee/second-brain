@@ -184,7 +184,9 @@ Pushes to the protected branches also run the Ubuntu and dependency checks.
 
 Request a manual cross-platform run for release PRs and changes that affect native desktop behavior, filesystem paths, watchers, packaging or platform-specific dependencies.
 Use **Actions → ci → Run workflow**, select the open PR's head branch in this repository, enter its number and enable **Also run macOS and Windows checks**.
-Leave the option off to retry the standard checks if the automatic run is missing.
+Leave the option off for an Ubuntu-only diagnostic run.
+GitHub excludes manual runs from required checks, so a successful `manual-ci-ok` cannot satisfy `ci-ok`.
+If automatic CI fails, fix the cause and rerun the automatic workflow or push the fix to the PR branch.
 For a cross-platform run with the GitHub CLI, substitute the branch name and PR number below.
 
 ```bash

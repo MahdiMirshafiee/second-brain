@@ -96,6 +96,7 @@ jobs:
         with:
           command: check licenses advisories
   ci-ok:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'manual-ci-ok' || 'ci-ok' }}
     needs: [policy, check, deny]
     if: always()
     runs-on: ubuntu-latest
