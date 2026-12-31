@@ -28,9 +28,13 @@ Dependency direction: `apps/*` -> feature crates -> `sb-core`. `sb-core` depends
 1. `git status` and `git branch --show-current`.
 2. `git fetch origin --prune`.
 3. Uncommitted changes that you did not make: stop and ask. Never discard or stash them on your own.
-4. Know the GitHub Issue you are working on. No issue: ask the requester, or create one if they agree.
-5. Check open PRs (`gh pr list`) for overlap with the files you are about to change. Overlap: tell the requester first.
-6. On `main` or `develop`: create a task branch before editing anything.
+4. Read the requested GitHub issue, its acceptance criteria and dependencies.
+   If no issue is specified, ask which issue to use or get approval to create one.
+5. Check open PRs for overlapping work and flag any conflicts before editing.
+6. Assign the issue to the requester unless they specify another assignee.
+   Respect existing assignments as described in section 7.
+7. Update the local base branch with a fast-forward pull and create a dedicated task branch before editing.
+   Resume the existing task branch when continuing the same issue.
 
 ## 3. Branching
 
@@ -82,24 +86,34 @@ How to commit:
 - Read `git diff --staged` before committing: no secrets, debug prints or unrelated edits.
 - Never use `--no-verify`. If a hook fails, fix the cause.
 
-## 5. Sync, push and PR
+## 5. Issue delivery
 
-Sync before starting, at least daily, and before opening a PR:
+A request to implement a specific issue authorizes the full workflow through merge unless the requester sets an earlier stopping point.
+Proceed without separate confirmation for commits, pushes to the task branch, PR creation, CI runs or the merge.
+Limit this authorization to the requested issue and its PR.
 
-```bash
-git fetch origin && git rebase origin/develop
-git push --force-with-lease   # only your own task branch, only after a rebase
-```
+1. Implement the acceptance criteria in focused commits and run the checks in section 10.
+2. Sync with the base branch at least daily and before opening the PR.
+   Push the task branch to `origin`.
+   Never use `git push --force`.
+   Use `--force-with-lease` only after an authorized rebase of your own task branch.
+   Never force-push or rebase a protected branch or another contributor's branch.
+3. Open or update the PR against `develop` using the repository template.
+   Use a Conventional Commit title for the squash commit, include `Closes #<issue>` and document verification results.
+4. Monitor automatic CI and trigger any additional runs required by section 10.
+   Resolve failures within scope, push fixes and verify the latest revision.
+   If a blocker requires outside action, report the specific blocker and link the affected PR or check.
+5. Verify the PR still targets the intended branch, all required checks and reviews are satisfied, and GitHub allows the merge.
+   Never self-approve or bypass branch protections.
+   Squash-merge the task PR using the verified head SHA.
+   If the head changes, repeat verification before merging.
+6. Confirm the merge and issue closure on GitHub, then fast-forward local `develop` from `origin/develop`.
+   Report the PR, merge commit and test results.
+   Wait for the requester to specify the next issue before starting or assigning more work.
 
-Never `git push --force`. Never rebase or force-push `main`, `develop` or someone else's branch.
+### Releases and hotfixes
 
-Open a PR when the requester asks or confirms the task is done:
-
-- base `develop`, filled-in PR template, `Closes #<issue>`
-- PR title is a valid Conventional Commit; it becomes the squash commit on `develop`
-- Require an independent review from a contributor other than the author.
-- Assign review and merge responsibility to a contributor with merge permissions.
-  AI agents must never approve or merge PRs.
+Follow the branch targets and merge methods in section 3 for explicitly requested releases and hotfixes.
 
 Release: PR `develop` -> `main` titled `chore(release): vX.Y.Z`, merged with a merge commit, then tag `vX.Y.Z` on `main`.
 Bump versions only in the release branch work, never in feature PRs.
@@ -189,7 +203,7 @@ Every PR targeting `develop` or `main` must pass `ci-ok`.
 The standard run checks PR policy, runs `npm run check` on Ubuntu and verifies licenses and advisories with `cargo-deny`.
 Pushes to the protected branches also run the Ubuntu and dependency checks.
 
-Request a manual cross-platform run for release PRs and changes that affect native desktop behavior, filesystem paths, watchers, packaging or platform-specific dependencies.
+Trigger a manual cross-platform run for release PRs and changes that affect native desktop behavior, filesystem paths, watchers, packaging or platform-specific dependencies.
 Use **Actions → ci → Run workflow**, select the open PR's head branch in this repository, enter its number and enable **Also run macOS and Windows checks**.
 Leave the option off for an Ubuntu-only diagnostic run.
 GitHub excludes manual runs from required checks, so a successful `manual-ci-ok` cannot satisfy `ci-ok`.
@@ -201,14 +215,13 @@ gh workflow run ci.yml --ref "$HEAD_BRANCH" -f pr="$PR_NUMBER" -f cross_platform
 ```
 
 Manual runs validate the PR and test its merge commit.
-Wait for every selected platform to pass on the current revision and link the run in the PR before recommending a merge.
+Wait for every selected platform to pass on the current revision and link the run in the PR before merging.
 If a required platform fails, fix the failure and rerun the same selection.
 
 ## 11. Actions requiring prior approval
 
 - changing architecture, a public contract or a DB schema
 - deleting files or data, rewriting history, changing CI, hooks or repository settings
-- pushing, or opening a PR, if the requester has not asked
 
 ## 12. Agent tools
 
