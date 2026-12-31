@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 mod snapshot;
+mod watch;
 
 use std::{
     io::{self, Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
     sync::Mutex,
 };
 
@@ -18,15 +19,22 @@ use crate::{valid_component, Note, NotePath, Revision, VaultError};
 /// An open directory handle. Only the user-selected root needs ambient access.
 pub struct Vault {
     root: Dir,
+    location: PathBuf,
+    watcher: Option<watch::Watch>,
 }
 
 impl Vault {
     pub fn open(root: impl AsRef<Path>) -> Result<Self, VaultError> {
-        let root = Dir::open_ambient_dir(root, ambient_authority())?;
+        let location = std::fs::canonicalize(root)?;
+        let root = Dir::open_ambient_dir(&location, ambient_authority())?;
         if !root.dir_metadata()?.is_dir() {
             return Err(VaultError::InvalidPath);
         }
-        Ok(Self { root })
+        Ok(Self {
+            root,
+            location,
+            watcher: None,
+        })
     }
 
     // Resolve each parent relative to its handle, rejecting aliases into reserved folders.
@@ -65,7 +73,7 @@ impl Vault {
         }
         let staged = StagedFile::write(&dir, |file| file.write_all(markdown.as_bytes()))?;
         // Unlike rename, linking fails atomically if another creator won the race.
-        dir.hard_link(&staged.name, &dir, name)?;
+        self.publish(path, &staged, || dir.hard_link(&staged.name, &dir, name))?;
         Ok(Revision::from_markdown(markdown))
     }
 
@@ -111,7 +119,7 @@ impl Vault {
         if Revision::from_markdown(&current) != *expected_revision {
             return Err(VaultError::RevisionConflict);
         }
-        dir.rename(&staged.name, &dir, name)?;
+        self.publish(path, &staged, || dir.rename(&staged.name, &dir, name))?;
         staged.published = true;
         Ok(())
     }
