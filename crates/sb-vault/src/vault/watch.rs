@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::{self, Read},
+    path::PathBuf,
     sync::{mpsc, Arc, Mutex},
     thread,
     time::Duration,
@@ -15,8 +16,11 @@ use sha2::{Digest, Sha256};
 use super::{NotePath, StagedFile, Vault, VaultError};
 use crate::VaultChange;
 
+const CAPACITY: usize = 128;
+
 type Index = BTreeMap<String, Stamp>;
 
+#[derive(Clone)]
 struct Stamp {
     id: (u64, u64),
     digest: [u8; 32],
@@ -51,19 +55,21 @@ impl Vault {
     pub fn watch(&mut self) -> Result<mpsc::Receiver<Result<VaultChange, VaultError>>, VaultError> {
         let (events, receiver) = mpsc::channel();
         let errors = events.clone();
-        // Native events are hints. One pending wakeup covers an entire burst.
-        let (wake, pending) = mpsc::sync_channel(1);
+        // Native events are hints. A full queue triggers complete reconciliation.
+        let (wake, pending) = mpsc::sync_channel(CAPACITY);
         let mut backend = RecommendedWatcher::new(
             move |event: notify::Result<notify::Event>| {
-                match event {
+                let hint = match event {
                     Ok(event) if event.kind.is_access() => return,
                     Err(error) => {
                         tracing::warn!(?error, "vault watcher failed");
                         let _ = errors.send(Err(VaultError::Io));
+                        None
                     }
-                    _ => {}
-                }
-                let _ = wake.try_send(());
+                    Ok(event) if event.need_rescan() || event.paths.is_empty() => None,
+                    Ok(event) => Some(event.paths),
+                };
+                let _ = wake.try_send(hint);
             },
             Config::default().with_follow_symlinks(false),
         )
@@ -72,7 +78,7 @@ impl Vault {
             .watch(&self.location, RecursiveMode::Recursive)
             .map_err(watch_error)?;
 
-        let index = Arc::new(Mutex::new(self.scan()?));
+        let index = Arc::new(Mutex::new(self.scan(&Index::new(), None)?));
         let state = Arc::clone(&index);
         let vault = Self {
             root: self.root.try_clone()?,
@@ -82,12 +88,12 @@ impl Vault {
         thread::Builder::new()
             .name("vault-watch".into())
             .spawn(move || {
-                while pending.recv().is_ok() {
+                while let Ok(first) = pending.recv() {
                     thread::sleep(Duration::from_millis(100));
-                    if pending.try_recv() == Err(mpsc::TryRecvError::Disconnected) {
-                        break;
-                    }
-                    match vault.refresh(&state) {
+                    let mut batch = vec![first];
+                    batch.extend(pending.try_iter().take(CAPACITY));
+                    let dirty = vault.dirty_paths(batch);
+                    match vault.refresh(&state, dirty.as_ref()) {
                         Ok(changes) => {
                             for change in changes {
                                 if events.send(Ok(change)).is_err() {
@@ -129,9 +135,36 @@ impl Vault {
         Ok(())
     }
 
-    fn scan(&self) -> Result<Index, VaultError> {
+    fn dirty_paths(&self, batch: Vec<Option<Vec<PathBuf>>>) -> Option<BTreeSet<PathBuf>> {
+        if batch.len() >= CAPACITY {
+            return None;
+        }
+        let mut dirty = BTreeSet::new();
+        for paths in batch {
+            for path in paths? {
+                let relative = path.strip_prefix(&self.location).ok()?;
+                if relative.extension()? != "md" {
+                    return None;
+                }
+                dirty.insert(relative.to_owned());
+            }
+        }
+        Some(dirty)
+    }
+
+    fn scan(
+        &self,
+        previous: &Index,
+        dirty: Option<&BTreeSet<PathBuf>>,
+    ) -> Result<Index, VaultError> {
         let mut index = Index::new();
         for path in self.list_notes()? {
+            if let Some(old) = previous.get(path.as_str()) {
+                if dirty.is_some_and(|paths| !paths.contains(std::path::Path::new(path.as_str()))) {
+                    index.insert(path.0, old.clone());
+                    continue;
+                }
+            }
             let (dir, name) = self.note_parent(&path)?;
             if !dir.symlink_metadata(name)?.is_file() {
                 return Err(VaultError::InvalidPath);
@@ -142,9 +175,13 @@ impl Vault {
         Ok(index)
     }
 
-    fn refresh(&self, state: &Mutex<Index>) -> Result<Vec<VaultChange>, VaultError> {
+    fn refresh(
+        &self,
+        state: &Mutex<Index>,
+        dirty: Option<&BTreeSet<PathBuf>>,
+    ) -> Result<Vec<VaultChange>, VaultError> {
         let mut previous = state.lock().map_err(|_| VaultError::Io)?;
-        let current = self.scan()?;
+        let current = self.scan(&previous, dirty)?;
         let mut changes = Vec::new();
         let mut removed = BTreeMap::new();
         for (name, old) in previous.iter() {

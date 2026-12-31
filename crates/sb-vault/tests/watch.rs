@@ -84,3 +84,33 @@ fn switching_vaults_disconnects_the_previous_stream() {
     assert!(matches!(next(&current), VaultChange::Created {path} if path.as_str()=="current.md"));
     quiet(&current);
 }
+
+#[test]
+fn distinguishes_renames_of_identical_notes_and_ignores_unchanged_bytes() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    for name in ["a.md", "b.md"] {
+        fs::write(root.join(name), "same").unwrap();
+    }
+    let mut vault = Vault::open(root).unwrap();
+    let events = vault.watch().unwrap();
+    fs::write(root.join("a.md"), "same").unwrap();
+    quiet(&events);
+    fs::rename(root.join("a.md"), root.join("z.md")).unwrap();
+    fs::rename(root.join("b.md"), root.join("y.md")).unwrap();
+    let mut moves = Vec::new();
+    for _ in 0..2 {
+        let VaultChange::Renamed { from, to } = next(&events) else {
+            panic!("expected rename");
+        };
+        moves.push((from.as_str().to_owned(), to.as_str().to_owned()));
+    }
+    moves.sort();
+    assert_eq!(
+        moves,
+        [
+            ("a.md".into(), "z.md".into()),
+            ("b.md".into(), "y.md".into())
+        ]
+    );
+}
