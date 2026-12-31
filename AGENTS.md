@@ -71,7 +71,13 @@ Bad: `update`, `fix bugs`, `WIP`, `feat: various changes`
 How to commit:
 
 - Commit on your task branch after each logical step, without waiting to be asked.
-- One commit = one reason to change. Do not mix refactor, feature and formatting.
+- Keep each commit small enough to review as one logical change.
+  Split independently testable behaviors into separate commits, even within a single issue.
+  Include the relevant tests, documentation and dependency changes with each behavior.
+  Keep unrelated refactoring and formatting separate.
+- Keep each commit buildable and run focused checks before committing.
+  Use the staged diff to assess scope, discounting generated lockfile changes.
+  The branch size guideline is not a per-commit limit.
 - Stage explicit paths. Never `git add -A` or `git add .` without reading `git status` first.
 - Read `git diff --staged` before committing: no secrets, debug prints or unrelated edits.
 - Never use `--no-verify`. If a hook fails, fix the cause.
@@ -120,7 +126,8 @@ Bump versions only in the release branch work, never in feature PRs.
   These include the root `Cargo.toml`, `package.json`, `crates/sb-core`, `.github/`, `AGENTS.md`, `apps/desktop/src-tauri/src/lib.rs` and `apps/server/src/lib.rs`.
 - Keep shared lists sorted with one entry per line.
   This applies to workspace dependencies, command and route registrations, and JSON keys.
-- Justify each new dependency in the PR and verify that its license is compatible with GPL-3.0.
+- Agents may install and add dependencies needed for the current task without prior approval.
+  Justify each new dependency in the PR and verify that its license is compatible with GPL-3.0.
   Declare Rust dependency versions in `[workspace.dependencies]`.
 - Limit formatting changes and file renames to the scope of the task.
 
@@ -199,7 +206,7 @@ If a required platform fails, fix the failure and rerun the same selection.
 
 ## 11. Actions requiring prior approval
 
-- adding a dependency or changing architecture, a public contract or a DB schema
+- changing architecture, a public contract or a DB schema
 - deleting files or data, rewriting history, changing CI, hooks or repository settings
 - pushing, or opening a PR, if the requester has not asked
 
