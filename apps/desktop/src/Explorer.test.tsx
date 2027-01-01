@@ -5,11 +5,13 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { watchVault } from "./services/watch";
 import { Explorer } from "./Explorer";
 import i18n from "./i18n";
 import en from "./i18n/locales/en/explorer.json";
 import fa from "./i18n/locales/fa/explorer.json";
 
+vi.mock("./services/watch", () => ({ watchVault: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), isTauri: () => false }));
 
 const ipc = vi.mocked(invoke);
@@ -129,4 +131,50 @@ it("keeps the editor recoverable after failure and retains edits made during a s
   expect(ipc).toHaveBeenLastCalledWith("save_note", { path, markdown: markdown + "!?", expectedRevision: "r2" });
   expect(host.querySelector("article [role=status]")?.textContent).toBe("Saved");
   expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+});
+
+it("reloads clean notes, follows moves, and recovers unsaved text after deletion", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const stop = vi.fn();
+  vi.mocked(watchVault).mockReturnValueOnce(stop);
+  await act(async () => root.render(<Explorer />));
+  const receive = vi.mocked(watchVault).mock.calls.at(-1)![0];
+  const path = "کار/طرح.md";
+  const to = "new.md";
+  const original = { path, markdown: "first", revision: "r1" };
+  const updated = { path, markdown: "second", revision: "r2" };
+  ipc.mockResolvedValueOnce(true).mockResolvedValueOnce([path]).mockResolvedValueOnce(original);
+  await click(".open");
+  await click("input[type=radio]");
+  await act(async () => { await import("./MarkdownEditor"); });
+  const { EditorView } = await import("@codemirror/view");
+  const view = () => EditorView.findFromDOM(host.querySelector<HTMLElement>(".cm-content")!)!;
+  ipc.mockResolvedValueOnce([path]).mockResolvedValueOnce(updated);
+  await act(async () => receive({ kind: "modified", path }));
+  const editor = view();
+  expect(editor.state.doc.toString()).toBe("second");
+  await act(async () => editor.dispatch({ changes: { from: 6, insert: " local" } }));
+  ipc.mockResolvedValueOnce([to]).mockResolvedValueOnce({ ...updated, path: to });
+  await act(async () => receive({ kind: "renamed", from: path, to }));
+  expect(view()).toBe(editor);
+  expect(host.querySelector<HTMLInputElement>(":checked")?.value).toBe(to);
+  ipc.mockResolvedValueOnce([to]).mockResolvedValueOnce({ path: to, markdown: "disk", revision: "r3" });
+  await act(async () => receive({ kind: "modified", path: to }));
+  expect(host.querySelector("pre")?.textContent).toBe("disk");
+  expect(editor.state.doc.toString()).toBe("second local");
+  expect(host.querySelector<HTMLButtonElement>("article .toolbar button")?.disabled).toBe(true);
+  ipc.mockResolvedValueOnce([]);
+  await act(async () => receive({ kind: "deleted", path: to }));
+  expect(view()).toBe(editor);
+  const input = host.querySelector<HTMLInputElement>("#note-name")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "copy");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  ipc.mockResolvedValueOnce("r4");
+  await click(".conflict > button");
+  expect(ipc).toHaveBeenLastCalledWith("create_note", { path: "copy.md", markdown: "second local" });
+  expect(host.querySelector(".conflict")).toBeNull();
+  await act(async () => root.render(null));
+  expect(stop).toHaveBeenCalledOnce();
 });

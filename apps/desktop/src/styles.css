@@ -89,3 +89,6 @@ dialog [value=discard] { color: light-dark(#a32c21, #ffab99); }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .workspace fieldset { max-block-size: 10rem; }
 }
+.conflict { padding: 1rem; background: var(--paper); border: 1px solid var(--line); border-radius: .9rem; margin-block-end: 1rem; }
+.conflict summary { cursor: pointer; }
+.conflict pre { white-space: pre-wrap; max-block-size: 15rem; overflow: auto; font: inherit; }

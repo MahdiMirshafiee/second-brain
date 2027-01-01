@@ -18,16 +18,34 @@ export function useNoteSession(active: boolean, busy: boolean, dialog: RefObject
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const [closeError, setCloseError] = useState(false);
-  const dirty = !!note && text !== note.markdown;
+  const [disk, setDisk] = useState<Note | null>();
+  const [generation, setGeneration] = useState(0);
+  const conflict = disk !== undefined;
+  const dirty = !!note && (text !== note.markdown || conflict);
 
   function load(next?: Note) {
+    setGeneration((value) => value + 1);
+    setDisk(undefined);
     setNote(next);
     setText(next?.markdown ?? "");
     setFailed(false);
   }
 
+  function reconcile(next: Note | null) {
+    if (!note) return;
+    if (next?.revision === note.revision) {
+      setNote(next);
+      setDisk(undefined);
+    } else if (next && !dirty) {
+      load(next);
+    } else {
+      if (next) setNote({ ...note, path: next.path });
+      setDisk(next);
+    }
+  }
+
   async function save() {
-    if (!note || !dirty || saving || busy) return;
+    if (!note || !dirty || conflict || saving || busy) return;
     setSaving(true);
     setFailed(false);
     try {
@@ -77,5 +95,5 @@ export function useNoteSession(active: boolean, busy: boolean, dialog: RefObject
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  return { note, load, setText, dirty, saving, failed, save, canLeave, closeError };
+  return { note, load, text, setText, generation, reconcile, disk, conflict, dirty, saving, failed, save, canLeave, closeError };
 }

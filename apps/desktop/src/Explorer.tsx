@@ -94,11 +94,25 @@ export function Explorer({ active = true }: { active?: boolean }) {
             <article inert={vault.busy}>
               <div className="toolbar">
                 <bdi dir="ltr">{session.note.path}</bdi>
-                <button disabled={session.saving || !session.dirty} onClick={session.save}>{edit("save")}</button>
+                <button disabled={session.saving || !session.dirty || session.conflict} onClick={session.save}>{edit("save")}</button>
               </div>
               <p role="status">{edit(session.saving ? "saving" : session.dirty ? "dirty" : "saved")}</p>
               {session.failed && session.dirty && <p role="alert">{edit("failed")}</p>}
-              <Editor key={session.note.path} initialText={session.note.markdown} onChange={session.setText} />
+              {session.conflict && (
+                <aside className="conflict">
+                  <p role="alert">{edit(session.disk ? "changed" : "deletedFile")}</p>
+                  {session.disk && (
+                    <details>
+                      <summary>{edit("compare")}</summary>
+                      <pre dir="auto">{session.disk.markdown}</pre>
+                      <button onClick={() => vault.select(session.note!.path)}>{edit("reload")}</button>
+                    </details>
+                  )}
+                  <p>{edit("copyHint")}</p>
+                  <button disabled={locked} onClick={() => vault.create(true)}>{edit("copy")}</button>
+                </aside>
+              )}
+              <Editor key={session.generation} initialText={session.note.markdown} onChange={session.setText} />
             </article>
           )}
         </div>

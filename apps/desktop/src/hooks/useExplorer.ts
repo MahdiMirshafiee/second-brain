@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { type RefObject, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useState } from "react";
 
-import { createNote, isNotePath, listNotes, readNote, selectVault, type NotePath } from "../services/vault";
+import { createNote, isNotePath, listNotes, readNote, selectVault, type NotePath, type VaultChange } from "../services/vault";
+import { watchVault } from "../services/watch";
 import { useNoteSession } from "./useNoteSession";
 
 export function useExplorer(active: boolean, dialog: RefObject<HTMLDialogElement | null>) {
@@ -11,8 +12,40 @@ export function useExplorer(active: boolean, dialog: RefObject<HTMLDialogElement
   const session = useNoteSession(active, busy, dialog);
   const [error, setError] = useState<string>();
 
-  async function run(action: () => Promise<void>) {
-    if (busy || !(await session.canLeave())) return;
+  const [pending, setPending] = useState<VaultChange[]>([]);
+  useEffect(() => watchVault(
+    (event) => setPending((queue) => [...queue, event]),
+    () => setError("watchFailed"),
+  ), []);
+
+  const apply = useEffectEvent(session.reconcile);
+  const selected = session.note?.path;
+  const saving = session.saving;
+  useEffect(() => {
+    if (!pending.length || busy || saving) return;
+    let cancelled = false;
+    async function refresh() {
+      const paths = await listNotes();
+      if (cancelled) return;
+      setPaths(paths);
+      if (!selected) return;
+      let target = selected;
+      for (const change of pending) {
+        if (change.kind === "renamed" && change.from === target) target = change.to;
+      }
+      const next = paths.includes(target) ? await readNote(target) : null;
+      if (!cancelled) apply(next);
+    }
+    void refresh().catch(() => {
+      if (!cancelled) setError("watchFailed");
+    }).finally(() => {
+      if (!cancelled) setPending((queue) => queue.slice(pending.length));
+    });
+    return () => { cancelled = true; };
+  }, [pending, busy, saving, selected]);
+
+  async function run(action: () => Promise<void>, copy = false) {
+    if (busy || saving || (!copy && !(await session.canLeave()))) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -29,6 +62,7 @@ export function useExplorer(active: boolean, dialog: RefObject<HTMLDialogElement
     return run(async () => {
       if (!(await selectVault())) return;
       // Selection has changed in Rust even if listing the new vault fails.
+      setPending([]);
       session.load();
       setName("");
       setPaths(null);
@@ -36,7 +70,7 @@ export function useExplorer(active: boolean, dialog: RefObject<HTMLDialogElement
     });
   }
 
-  function create() {
+  function create(copy = false) {
     return run(async () => {
       const input = name.trim();
       const path = input.endsWith(".md") ? input : input + ".md";
@@ -44,11 +78,12 @@ export function useExplorer(active: boolean, dialog: RefObject<HTMLDialogElement
         setError("invalidPath");
         return;
       }
-      const revision = await createNote({ path, markdown: "" });
+      const markdown = copy ? session.text : "";
+      const revision = await createNote({ path, markdown });
       setPaths((old) => [...new Set([...(old ?? []), path])].sort());
-      session.load({ path, revision, markdown: "" });
+      session.load({ path, revision, markdown });
       setName("");
-    });
+    }, copy);
   }
 
   function select(path: NotePath) {
