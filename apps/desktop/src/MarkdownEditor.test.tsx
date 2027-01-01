@@ -116,3 +116,49 @@ it.each(["fa", "en"])("isolates code without changing Markdown or selection in %
     vi.unstubAllGlobals();
   }
 });
+
+it.each(["fa", "en"])("reveals selected Markdown without writing preview changes in %s", async (lang) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const source = [
+    "start", "# سلام", "- **bold** *درود*", "1. `code`", "[link](javascript:alert(1))",
+    "~~~js", "سلام", "~~~", "<img src=x onerror=alert(1)>", "<script>alert(1)</script>",
+  ].join("\n");
+  const change = vi.fn();
+  try {
+    await i18n.changeLanguage(lang);
+    await act(async () => root.render(<MarkdownEditor initialText={source} onChange={change} />));
+    const view = EditorView.findFromDOM(host.querySelector(".cm-content")!)!;
+    const line = (n: number) => host.querySelectorAll<HTMLElement>(".cm-line")[n - 1]!;
+    const select = (a: number, b = a) => view.dispatch({
+      selection: { anchor: view.state.doc.line(a).from, head: view.state.doc.line(b).from },
+    });
+    for (const style of ["h1", "bullet", "strong", "em", "number", "code", "link", "block"]) {
+      expect(host.querySelector(".md-" + style)).not.toBeNull();
+    }
+    expect(host.querySelector("img, script, a")).toBeNull();
+    expect(line(5).textContent).toBe("[link](javascript:alert(1))");
+    expect(line(5).querySelector(".md-syntax")).not.toBeNull();
+    expect(line(6).querySelector(".md-syntax")).not.toBeNull();
+    select(5, 2);
+    for (const n of [2, 3, 4, 5]) expect(line(n).querySelector(".md-syntax")).toBeNull();
+    select(7);
+    expect(line(7).dir).toBe("ltr");
+    expect(line(6).querySelector(".md-syntax")).toBeNull();
+    expect(line(8).querySelector(".md-syntax")).toBeNull();
+    expect(line(2).querySelector(".md-syntax")).not.toBeNull();
+    expect(change).not.toHaveBeenCalled();
+    expect(undo(view)).toBe(false);
+    view.dispatch(view.state.replaceSelection("hello "));
+    expect(change).toHaveBeenLastCalledWith(source.replace("js\nسلام", "js\nhello سلام"));
+    select(1);
+    expect(undo(view)).toBe(true);
+    expect(change).toHaveBeenLastCalledWith(source);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
