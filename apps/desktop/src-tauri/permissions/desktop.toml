@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[[permission]]
+identifier = "allow-app-info"
+commands.allow = ["app_info"]
+
+[[permission]]
+identifier = "allow-active-vault"
+description = "Choose a vault with the native picker and work with its notes."
+commands.allow = [
+  "create_note",
+  "list_notes",
+  "read_note",
+  "save_note",
+  "select_vault",
+]

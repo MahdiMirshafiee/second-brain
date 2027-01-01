@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use std::{path::Path, sync::Mutex};
+
+use sb_vault::{Note, NotePath, Revision, Vault, VaultCommand, VaultError};
+use serde_json::json;
+use tauri::{
+    ipc::{CommandArg, CommandItem, InvokeBody, InvokeError},
+    Runtime, State,
+};
+
+#[derive(Default)]
+pub struct ActiveVault(Mutex<Option<Vault>>);
+
+impl ActiveVault {
+    fn select(&self, directory: Option<&Path>) -> Result<bool, VaultError> {
+        let Some(directory) = directory else {
+            return Ok(false);
+        };
+        let vault = Vault::open(directory)?;
+        *self.0.lock().map_err(|_| VaultError::Io)? = Some(vault);
+        Ok(true)
+    }
+
+    fn with<T>(
+        &self,
+        operation: impl FnOnce(&Vault) -> Result<T, VaultError>,
+    ) -> Result<T, VaultError> {
+        let active = self.0.lock().map_err(|_| VaultError::Io)?;
+        active
+            .as_ref()
+            .ok_or(VaultError::NoVault)
+            .and_then(operation)
+            .inspect_err(|error| tracing::warn!(?error, "vault operation failed"))
+    }
+}
+
+// Decode the entire payload with the shared contract. Never echo deserializer input.
+pub struct Payload(VaultCommand);
+
+impl<'a, R: Runtime> CommandArg<'a, R> for Payload {
+    fn from_command(item: CommandItem<'a, R>) -> Result<Self, InvokeError> {
+        let InvokeBody::Json(args) = item.message.payload() else {
+            return Err(VaultError::InvalidNote.into());
+        };
+        let mut command = json!({"command": item.name});
+        let object = args.as_object().ok_or(VaultError::InvalidNote)?;
+        if !object.is_empty() {
+            command["args"] = args.clone();
+        }
+        serde_json::from_value(command).map(Self).map_err(|_| {
+            tracing::warn!(command = item.name, "invalid vault request");
+            if args
+                .get("path")
+                .and_then(|value| value.as_str())
+                .is_none_or(|path| NotePath::try_from(path.to_owned()).is_err())
+            {
+                VaultError::InvalidPath.into()
+            } else {
+                VaultError::InvalidNote.into()
+            }
+        })
+    }
+}
+
+#[tauri::command]
+pub async fn select_vault(
+    state: State<'_, ActiveVault>,
+    _payload: Payload,
+) -> Result<bool, VaultError> {
+    tracing::debug!("opening vault directory picker");
+    let folder = rfd::AsyncFileDialog::new().pick_folder().await;
+    state
+        .select(folder.as_ref().map(|file| file.path()))
+        .inspect_err(|error| tracing::warn!(?error, "vault selection failed"))
+}
+
+#[tauri::command(async)]
+pub fn list_notes(
+    state: State<'_, ActiveVault>,
+    _payload: Payload,
+) -> Result<Vec<NotePath>, VaultError> {
+    state.with(Vault::list_notes)
+}
+
+#[tauri::command(async)]
+pub fn read_note(state: State<'_, ActiveVault>, payload: Payload) -> Result<Note, VaultError> {
+    let VaultCommand::ReadNote { path } = payload.0 else {
+        return Err(VaultError::InvalidNote);
+    };
+    state.with(|vault| vault.read_note(&path))
+}
+
+#[tauri::command(async)]
+pub fn create_note(
+    state: State<'_, ActiveVault>,
+    payload: Payload,
+) -> Result<Revision, VaultError> {
+    let VaultCommand::CreateNote { path, markdown } = payload.0 else {
+        return Err(VaultError::InvalidNote);
+    };
+    state.with(|vault| vault.create_note(&path, &markdown))
+}
+
+#[tauri::command(async)]
+pub fn save_note(state: State<'_, ActiveVault>, payload: Payload) -> Result<Revision, VaultError> {
+    let VaultCommand::SaveNote {
+        path,
+        markdown,
+        expected_revision,
+    } = payload.0
+    else {
+        return Err(VaultError::InvalidNote);
+    };
+    state.with(|vault| vault.save_note(&path, &markdown, &expected_revision))
+}
+
+#[cfg(test)]
+mod tests;

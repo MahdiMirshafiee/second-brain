@@ -1,5 +1,9 @@
 {
   "identifier": "default",
-  "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "allow-active-vault",
+    "allow-app-info",
+    "core:default"
+  ],
+  "windows": ["main"]
 }

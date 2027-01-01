@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { invoke } from "@tauri-apps/api/core";
+
 export type NotePath = `${string}.md`;
 export type Revision = string;
 
 export type Note = { path: NotePath; markdown: string; revision: Revision };
 
-export type VaultError = {
-  code:
-    | "noVault"
-    | "invalidPath"
-    | "notFound"
-    | "alreadyExists"
-    | "revisionConflict"
-    | "invalidNote"
-    | "permissionDenied"
-    | "io";
-};
+const errorCodes = [
+  "noVault", "invalidPath", "notFound", "alreadyExists",
+  "revisionConflict", "invalidNote", "permissionDenied", "io",
+] as const;
+
+export type VaultError = { code: (typeof errorCodes)[number] };
 
 export type VaultChange =
   | { kind: "created" | "modified" | "deleted"; path: NotePath }
@@ -43,3 +40,51 @@ export type VaultResults = {
   save_note: Revision;
   link_graph: LinkGraph;
 };
+
+function isPath(value: unknown): value is NotePath {
+  if (typeof value !== "string" || !value.endsWith(".md")) return false;
+  if (value.includes("\\") || value.includes(":") || value.includes("\0")) return false;
+  const parts = value.split("/");
+  return parts.at(-1) !== ".md" && parts.every((part) =>
+    part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== ".secondbrain"
+  );
+}
+
+function isRevision(value: unknown): value is Revision {
+  return typeof value === "string" && value.length > 0;
+}
+
+async function request<T>(message: VaultCommand, valid: (value: unknown) => value is T): Promise<T> {
+  const result = await invoke<unknown>(message.command, "args" in message ? message.args : {})
+    .catch((error: unknown) => {
+      const code = error && typeof error === "object" && "code" in error ? error.code : null;
+      throw { code: errorCodes.find((known) => known === code) ?? "io" } satisfies VaultError;
+    });
+  if (!valid(result)) throw { code: "io" } satisfies VaultError;
+  return result;
+}
+
+export function selectVault(): Promise<boolean> {
+  return request({ command: "select_vault" }, (value) => typeof value === "boolean");
+}
+
+export function listNotes(): Promise<NotePath[]> {
+  return request({ command: "list_notes" }, (value): value is NotePath[] =>
+    Array.isArray(value) && value.every(isPath));
+}
+
+export function readNote(path: NotePath): Promise<Note> {
+  return request({ command: "read_note", args: { path } }, (value): value is Note =>
+    typeof value === "object" && value !== null &&
+    "path" in value && value.path === path && isPath(value.path) &&
+    "markdown" in value && typeof value.markdown === "string" &&
+    "revision" in value && isRevision(value.revision));
+}
+
+export function createNote({ path, markdown }: Draft): Promise<Revision> {
+  return request({ command: "create_note", args: { path, markdown } }, isRevision);
+}
+
+export function saveNote({ path, markdown, revision }: Note): Promise<Revision> {
+  return request({ command: "save_note", args: { path, markdown, expectedRevision: revision } }, isRevision);
+}
