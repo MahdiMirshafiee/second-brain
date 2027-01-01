@@ -1,23 +1,44 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use std::{path::Path, sync::Mutex};
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
-use sb_vault::{Note, NotePath, Revision, Vault, VaultCommand, VaultError};
+use sb_vault::{Note, NotePath, Revision, Vault, VaultChange, VaultCommand, VaultError};
 use serde_json::json;
 use tauri::{
     ipc::{CommandArg, CommandItem, InvokeBody, InvokeError},
-    Runtime, State,
+    AppHandle, Emitter, EventTarget, Runtime, State,
 };
 
 #[derive(Default)]
-pub struct ActiveVault(Mutex<Option<Vault>>);
+pub struct ActiveVault(Mutex<Option<(Vault, Arc<()>)>>);
 
 impl ActiveVault {
-    fn select(&self, directory: Option<&Path>) -> Result<bool, VaultError> {
+    fn select(
+        &self,
+        directory: Option<&Path>,
+        notify: impl Fn(Option<VaultChange>) + Send + 'static,
+    ) -> Result<bool, VaultError> {
         let Some(directory) = directory else {
             return Ok(false);
         };
-        let vault = Vault::open(directory)?;
-        *self.0.lock().map_err(|_| VaultError::Io)? = Some(vault);
+        let mut vault = Vault::open(directory)?;
+        let changes = vault.watch()?;
+        let token = Arc::new(());
+        let current = Arc::downgrade(&token);
+        let mut active = self.0.lock().map_err(|_| VaultError::Io)?;
+        std::thread::Builder::new()
+            .name("vault-events".into())
+            .spawn(move || {
+                for change in changes {
+                    if current.upgrade().is_none() {
+                        break;
+                    }
+                    notify(change.ok());
+                }
+            })?;
+        *active = Some((vault, token));
         Ok(true)
     }
 
@@ -29,7 +50,7 @@ impl ActiveVault {
         active
             .as_ref()
             .ok_or(VaultError::NoVault)
-            .and_then(operation)
+            .and_then(|(vault, _)| operation(vault))
             .inspect_err(|error| tracing::warn!(?error, "vault operation failed"))
     }
 }
@@ -63,14 +84,23 @@ impl<'a, R: Runtime> CommandArg<'a, R> for Payload {
 }
 
 #[tauri::command]
-pub async fn select_vault(
+pub async fn select_vault<R: Runtime>(
+    app: AppHandle<R>,
     state: State<'_, ActiveVault>,
     _payload: Payload,
 ) -> Result<bool, VaultError> {
     tracing::debug!("opening vault directory picker");
     let folder = rfd::AsyncFileDialog::new().pick_folder().await;
     state
-        .select(folder.as_ref().map(|file| file.path()))
+        .select(folder.as_ref().map(|file| file.path()), move |change| {
+            if let Err(error) = app.emit_to(
+                EventTarget::webview_window("main"),
+                "vault-change",
+                json!(change),
+            ) {
+                tracing::warn!(?error, "vault event delivery failed");
+            }
+        })
         .inspect_err(|error| tracing::warn!(?error, "vault selection failed"))
 }
 

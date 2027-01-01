@@ -44,19 +44,19 @@ fn commands_are_scoped_to_the_selected_vault_and_main_window() {
     let root = tempdir().unwrap();
     let other = tempdir().unwrap();
     let path = "طرح.md";
-    assert!(!state.select(None).unwrap());
+    assert!(!state.select(None, |_| {}).unwrap());
     assert_eq!(
         call(&window, "list_notes", json!({})),
         Err(json!({"code":"noVault"}))
     );
-    assert!(state.select(Some(root.path())).unwrap());
+    assert!(state.select(Some(root.path()), |_| {}).unwrap());
     let revision = call(
         &window,
         "create_note",
         json!({"path":path,"markdown":"first"}),
     )
     .unwrap();
-    assert!(!state.select(None).unwrap());
+    assert!(!state.select(None, |_| {}).unwrap());
     assert_eq!(call(&window, "list_notes", json!({})), Ok(json!([path])));
     let save = json!({"path":path,"markdown":"updated","expectedRevision":revision});
     let next = call(&window, "save_note", save.clone()).unwrap();
@@ -89,7 +89,7 @@ fn commands_are_scoped_to_the_selected_vault_and_main_window() {
         .build()
         .unwrap();
     assert!(call(&denied, "list_notes", json!({})).is_err());
-    assert!(state.select(Some(other.path())).unwrap());
+    assert!(state.select(Some(other.path()), |_| {}).unwrap());
     assert_eq!(
         call(&window, "read_note", json!({"path":path})),
         Err(json!({"code":"notFound"}))
@@ -109,7 +109,7 @@ fn saved_markdown_survives_a_fresh_app_session() {
             .build()
             .unwrap();
         app.state::<ActiveVault>()
-            .select(Some(root.path()))
+            .select(Some(root.path()), |_| {})
             .unwrap();
         if first {
             let revision =
@@ -129,4 +129,43 @@ fn saved_markdown_survives_a_fresh_app_session() {
             assert_eq!(reopened["markdown"], source);
         }
     }
+}
+
+#[test]
+fn forwards_external_changes_only_for_the_active_vault() {
+    use std::{fs, sync::mpsc, time::Duration};
+    let first = tempdir().unwrap();
+    let second = tempdir().unwrap();
+    let state = ActiveVault::default();
+    let subscribe = |path: &std::path::Path| {
+        let (tx, rx) = mpsc::channel();
+        state
+            .select(Some(path), move |event| tx.send(json!(event)).unwrap())
+            .unwrap();
+        rx
+    };
+    let wait = Duration::from_secs(8);
+    let old = subscribe(first.path());
+    let file = first.path().join("a.md");
+    fs::write(&file, "one").unwrap();
+    assert_eq!(
+        old.recv_timeout(wait).unwrap(),
+        json!({"kind":"created","path":"a.md"})
+    );
+    fs::write(&file, "two").unwrap();
+    assert_eq!(
+        old.recv_timeout(wait).unwrap(),
+        json!({"kind":"modified","path":"a.md"})
+    );
+    let current = subscribe(second.path());
+    assert_eq!(
+        old.recv_timeout(wait),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    );
+    fs::remove_file(file).unwrap();
+    fs::write(second.path().join("b.md"), "new").unwrap();
+    assert_eq!(
+        current.recv_timeout(wait).unwrap(),
+        json!({"kind":"created","path":"b.md"})
+    );
 }
