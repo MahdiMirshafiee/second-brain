@@ -112,7 +112,8 @@ export function Explorer({ active = true }: { active?: boolean }) {
                   <button disabled={locked} onClick={() => vault.create(true)}>{edit("copy")}</button>
                 </aside>
               )}
-              <Editor key={session.generation} initialText={session.note.markdown} onChange={session.setText} />
+              <small>{t("linkHint")}</small>
+              <Editor onWikiLink={vault.follow} key={session.generation} initialText={session.note.markdown} onChange={session.setText} />
             </article>
           )}
         </div>

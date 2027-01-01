@@ -9,8 +9,10 @@ import { useTranslation } from "react-i18next";
 
 import { livePreview } from "./livePreview";
 import { paragraphDirection } from "./paragraphDirection";
+import { wikiLinks } from "./wikiLinks";
 
 type Props = {
+  onWikiLink?: (target: string) => void;
   initialText?: string;
   onChange?: (text: string) => void;
   onSelectionChange?: (range: SelectionRange) => void;
@@ -18,11 +20,13 @@ type Props = {
 
 const locale = new Compartment();
 
-export function MarkdownEditor({ initialText = "", onChange, onSelectionChange }: Props) {
+export function MarkdownEditor({ initialText = "", onChange, onSelectionChange, onWikiLink }: Props) {
   const { t, i18n } = useTranslation("editor");
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const initial = useRef(initialText);
+  const navigate = useEffectEvent((target: string) => onWikiLink?.(target));
+  const navigable = !!onWikiLink;
   const notify = useEffectEvent((update: ViewUpdate, endings: string[]) => {
     let line = 0;
     if (update.docChanged) onChange?.(update.state.doc.toString().replace(/\n/g, () => endings[line++] ?? "\n"));
@@ -42,6 +46,7 @@ export function MarkdownEditor({ initialText = "", onChange, onSelectionChange }
         markdownLanguage,
         paragraphDirection,
         livePreview,
+        navigable ? wikiLinks((target) => navigate(target)) : [],
         history(),
         keymap.of([...markdownKeymap, ...historyKeymap, ...defaultKeymap]),
         syntaxHighlighting(defaultHighlightStyle),
@@ -69,7 +74,7 @@ export function MarkdownEditor({ initialText = "", onChange, onSelectionChange }
       view.current = null;
       editor.destroy();
     };
-  }, []);
+  }, [navigable]);
 
   useEffect(() => {
     view.current?.dispatch({
@@ -78,7 +83,7 @@ export function MarkdownEditor({ initialText = "", onChange, onSelectionChange }
         EditorState.phrases.of({ "Selection deleted": t("deleted") }),
       ]),
     });
-  }, [i18n, t]);
+  }, [i18n, t, navigable]);
 
   function edit(command: typeof undo) {
     const editor = view.current;
