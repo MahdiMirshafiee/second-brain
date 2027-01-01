@@ -8,6 +8,7 @@ identifier = "allow-active-vault"
 description = "Choose a vault with the native picker and work with its notes."
 commands.allow = [
   "create_note",
+  "link_graph",
   "list_notes",
   "read_note",
   "save_note",

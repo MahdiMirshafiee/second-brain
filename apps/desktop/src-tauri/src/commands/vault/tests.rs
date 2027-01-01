@@ -89,7 +89,25 @@ fn commands_are_scoped_to_the_selected_vault_and_main_window() {
         .build()
         .unwrap();
     assert!(call(&denied, "list_notes", json!({})).is_err());
+    assert!(call(&denied, "link_graph", json!({})).is_err());
+    call(
+        &window,
+        "create_note",
+        json!({"path":"a.md","markdown":"[[طرح]]"}),
+    )
+    .unwrap();
+    assert_eq!(
+        call(&window, "link_graph", json!({})),
+        Ok(json!({
+            "nodes":["a.md",path],
+            "links":[{"status":"resolved","source":"a.md","target":path}]
+        }))
+    );
     assert!(state.select(Some(other.path()), |_| {}).unwrap());
+    assert_eq!(
+        call(&window, "link_graph", json!({})),
+        Ok(json!({"nodes":[],"links":[]}))
+    );
     assert_eq!(
         call(&window, "read_note", json!({"path":path})),
         Err(json!({"code":"notFound"}))

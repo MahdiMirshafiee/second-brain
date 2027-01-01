@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use sb_vault::{Note, NotePath, Revision, Vault, VaultChange, VaultCommand, VaultError};
+use sb_vault::{LinkGraph, Note, NotePath, Revision, Vault, VaultChange, VaultCommand, VaultError};
 use serde_json::json;
 use tauri::{
     ipc::{CommandArg, CommandItem, InvokeBody, InvokeError},
@@ -102,6 +102,14 @@ pub async fn select_vault<R: Runtime>(
             }
         })
         .inspect_err(|error| tracing::warn!(?error, "vault selection failed"))
+}
+
+#[tauri::command(async)]
+pub fn link_graph(
+    state: State<'_, ActiveVault>,
+    _payload: Payload,
+) -> Result<LinkGraph, VaultError> {
+    state.with(Vault::link_graph)
 }
 
 #[tauri::command(async)]

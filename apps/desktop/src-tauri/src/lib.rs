@@ -9,6 +9,7 @@ fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R>
         .invoke_handler(tauri::generate_handler![
             commands::app::app_info,
             commands::vault::create_note,
+            commands::vault::link_graph,
             commands::vault::list_notes,
             commands::vault::read_note,
             commands::vault::save_note,
