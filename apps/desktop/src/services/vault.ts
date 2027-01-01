@@ -41,7 +41,7 @@ export type VaultResults = {
   link_graph: LinkGraph;
 };
 
-function isPath(value: unknown): value is NotePath {
+export function isNotePath(value: unknown): value is NotePath {
   if (typeof value !== "string" || !value.endsWith(".md")) return false;
   if (value.includes("\\") || value.includes(":") || value.includes("\0")) return false;
   const parts = value.split("/");
@@ -70,13 +70,13 @@ export function selectVault(): Promise<boolean> {
 
 export function listNotes(): Promise<NotePath[]> {
   return request({ command: "list_notes" }, (value): value is NotePath[] =>
-    Array.isArray(value) && value.every(isPath));
+    Array.isArray(value) && value.every(isNotePath));
 }
 
 export function readNote(path: NotePath): Promise<Note> {
   return request({ command: "read_note", args: { path } }, (value): value is Note =>
     typeof value === "object" && value !== null &&
-    "path" in value && value.path === path && isPath(value.path) &&
+    "path" in value && value.path === path && isNotePath(value.path) &&
     "markdown" in value && typeof value.markdown === "string" &&
     "revision" in value && isRevision(value.revision));
 }

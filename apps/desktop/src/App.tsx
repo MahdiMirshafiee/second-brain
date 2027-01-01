@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useTranslation } from "react-i18next";
 
+import { Explorer } from "./Explorer";
 import { useAppInfo } from "./hooks/useAppInfo";
 
 export function App() {
@@ -10,13 +11,15 @@ export function App() {
 
   return (
     <main>
-      <h1>{t("appName")}</h1>
-      <p>{t("tagline")}</p>
-      <button type="button" onClick={() => void i18n.changeLanguage(next)}>
-        {t("switchLanguage")}
-      </button>
-      {info.status === "ready" && <small>{t("version", { version: info.version })}</small>}
-      {info.status === "failed" && <small role="alert">{t("coreUnavailable")}</small>}
+      <header className="toolbar">
+        <strong>{t("appName")}</strong>
+        <button lang={next} onClick={() => void i18n.changeLanguage(next)}>
+          {t("switchLanguage")}
+        </button>
+      </header>
+      {info.status === "failed" && <p role="alert">{t("coreUnavailable")}</p>}
+      <Explorer />
+      {info.status === "ready" && <footer>{t("version", { version: info.version })}</footer>}
     </main>
   );
 }
