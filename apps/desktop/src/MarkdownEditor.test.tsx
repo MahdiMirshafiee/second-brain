@@ -162,3 +162,35 @@ it.each(["fa", "en"])("reveals selected Markdown without writing preview changes
     vi.unstubAllGlobals();
   }
 });
+
+it.each(["fa", "en"])("jumps to the correct duplicate after unsaved edits in %s", async (lang) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const change = vi.fn();
+  try {
+    await i18n.changeLanguage(lang);
+    await act(async () => root.render(<MarkdownEditor onChange={change} />));
+    const editor = EditorView.findFromDOM(host.querySelector(".cm-content")!)!;
+    await act(async () => host.querySelector<HTMLButtonElement>(".outline-toggle")!.click());
+    expect(host.querySelector("nav p")?.textContent).toBe(i18n.t("editor:outlineEmpty"));
+    const text = "# سلام World\n~~~\n# ignored\n~~~\n### سلام World";
+    await act(async () => editor.dispatch({ changes: { from: 0, insert: text } }));
+    const entries = () => host.querySelectorAll<HTMLButtonElement>("nav button");
+    expect(entries()).toHaveLength(2);
+    const prefix = "متن\n";
+    await act(async () => editor.dispatch({ changes: { from: 0, insert: prefix } }));
+    await act(async () => entries()[1]!.click());
+    expect(editor.state.selection.main.head).toBe((prefix + text).lastIndexOf("###"));
+    expect(editor.hasFocus).toBe(true);
+    expect(change).toHaveBeenCalledTimes(2);
+    editor.contentDOM.blur();
+    await act(async () => editor.dispatch({ changes: { from: 0, to: editor.state.doc.length } }));
+    expect(entries()).toHaveLength(0);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});

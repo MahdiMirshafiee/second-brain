@@ -120,3 +120,24 @@ dialog [value=discard] { color: light-dark(#a32c21, #ffab99); }
   overflow-wrap: anywhere;
 }
 .backlinks button:hover { text-decoration: underline; }
+
+.history { flex-wrap: wrap; }
+.outline-toggle { margin-inline-start: auto; }
+.outline-toggle[aria-expanded=true] { background: var(--tint); }
+.outline { max-block-size: 24vh; overflow: auto; padding: .5rem 1rem; border-block-end: 1px solid var(--line); }
+.outline ol { list-style: none; padding: 0; margin: 0; }
+.outline p { color: var(--muted); }
+.markdown .outline li button:enabled {
+  display: flex;
+  gap: .75rem;
+  align-items: baseline;
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  padding: .35rem .5rem;
+  border: 0;
+}
+.markdown .outline li button:hover { background: var(--tint); }
+.outline span { color: var(--accent); font-size: .85em; white-space: nowrap; }
