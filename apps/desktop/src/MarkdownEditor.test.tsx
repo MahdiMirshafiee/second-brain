@@ -83,3 +83,36 @@ it("retains mixed line endings around edits to a Markdown body", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it.each(["fa", "en"])("isolates code without changing Markdown or selection in %s", async (lang) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const source = "... 123 سلام\n۱۲۳ Hello\n\n123\n`foo` سلام\n~~~js\nسلام\n~~~\n\n    فارسی";
+  const change = vi.fn();
+  try {
+    await i18n.changeLanguage(lang);
+    await act(async () => root.render(<MarkdownEditor initialText={source} onChange={change} />));
+    const view = EditorView.findFromDOM(host.querySelector(".cm-content")!)!;
+    const lines = () => Array.from(host.querySelectorAll<HTMLElement>(".cm-line"));
+    expect(lines().map((line) => line.dir)).toEqual([
+      "auto", "auto", "auto", "auto", "auto", "ltr", "ltr", "ltr", "auto", "ltr",
+    ]);
+    expect(lines()[4]?.querySelector('[dir="ltr"]')?.textContent).toBe("`foo`");
+    view.dispatch({ selection: { anchor: 12, head: 2 } });
+    expect(view.state.sliceDoc(2, 12)).toBe(source.slice(2, 12));
+    expect(change).not.toHaveBeenCalled();
+    const fence = source.indexOf("~~~");
+    view.dispatch({ changes: { from: fence, to: fence + 3, insert: "abc" } });
+    expect(lines()[6]?.dir).toBe("auto");
+    expect(view.state.selection.main).toMatchObject({ anchor: 12, head: 2 });
+    expect(undo(view)).toBe(true);
+    expect(lines()[6]?.dir).toBe("ltr");
+    expect(change).toHaveBeenLastCalledWith(source);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
