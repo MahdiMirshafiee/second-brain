@@ -4,10 +4,11 @@ import { markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { Compartment, EditorState, type SelectionRange } from "@codemirror/state";
 import { EditorView, keymap, type ViewUpdate } from "@codemirror/view";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { livePreview } from "./livePreview";
+import { headings } from "./outline";
 import { paragraphDirection } from "./paragraphDirection";
 import { wikiLinks } from "./wikiLinks";
 
@@ -22,12 +23,14 @@ const locale = new Compartment();
 
 export function MarkdownEditor({ initialText = "", onChange, onSelectionChange, onWikiLink }: Props) {
   const { t, i18n } = useTranslation("editor");
+  const [outline, setOutline] = useState<ReturnType<typeof headings> | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const initial = useRef(initialText);
   const navigate = useEffectEvent((target: string) => onWikiLink?.(target));
   const navigable = !!onWikiLink;
   const notify = useEffectEvent((update: ViewUpdate, endings: string[]) => {
+    if (update.docChanged && outline) setOutline(headings(update.state));
     let line = 0;
     if (update.docChanged) onChange?.(update.state.doc.toString().replace(/\n/g, () => endings[line++] ?? "\n"));
     if (update.selectionSet || update.docChanged) onSelectionChange?.(update.state.selection.main);
@@ -85,6 +88,13 @@ export function MarkdownEditor({ initialText = "", onChange, onSelectionChange, 
     });
   }, [i18n, t, navigable]);
 
+  function jump(anchor: number) {
+    const editor = view.current;
+    if (!editor) return;
+    editor.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "start" }) });
+    editor.focus();
+  }
+
   function edit(command: typeof undo) {
     const editor = view.current;
     if (!editor) return;
@@ -97,7 +107,27 @@ export function MarkdownEditor({ initialText = "", onChange, onSelectionChange, 
       <div className="history">
         <button onClick={() => edit(undo)}>{t("undo")}</button>
         <button onClick={() => edit(redo)}>{t("redo")}</button>
+        <button className="outline-toggle" aria-expanded={outline !== null}
+          onClick={() => setOutline(!outline && view.current ? headings(view.current.state) : null)}>
+          {t("outline")}
+        </button>
       </div>
+      {outline && (
+        <nav className="outline" aria-label={t("outline")}>
+          {!outline.length ? <p>{t("outlineEmpty")}</p> : (
+            <ol>
+              {outline.map(({ from, level, title }) => (
+                <li key={from} style={{ paddingInlineStart: (level - 1) + "rem" }}>
+                  <button onClick={() => jump(from)}>
+                    <span dir="ltr">{t("outlineLevel", { level })}</span>
+                    <bdi>{title || t("outlineUntitled")}</bdi>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
+        </nav>
+      )}
       <div ref={host} />
     </div>
   );

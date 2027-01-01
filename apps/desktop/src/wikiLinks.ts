@@ -3,6 +3,8 @@ import { syntaxTree } from "@codemirror/language";
 import type { EditorState, Range } from "@codemirror/state";
 import { Decoration, EditorView, keymap } from "@codemirror/view";
 
+import { bodyStart } from "./markdownBody";
+
 // Lezer parses the inner [label] as a Link, but never inside code.
 export function wikiAt(state: EditorState, start: number, end: number) {
   const { doc } = state;
@@ -20,18 +22,7 @@ export function wikiAt(state: EditorState, start: number, end: number) {
 
 function links(state: EditorState, from: number, to: number) {
   const result: { from: number; to: number; target: string; label: number }[] = [];
-  const { doc } = state;
-  let body = 0;
-  if (/^\uFEFF?---\s*$/.test(doc.line(1).text)) {
-    body = doc.length;
-    for (let n = 2; n <= doc.lines; n++) {
-      const line = doc.line(n);
-      if (/^(---|\.\.\.)\s*$/.test(line.text)) {
-        body = line.to;
-        break;
-      }
-    }
-  }
+  const body = bodyStart(state.doc);
   syntaxTree(state).iterate({
     from, to,
     enter(node) {
