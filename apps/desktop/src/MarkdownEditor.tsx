@@ -7,6 +7,8 @@ import { EditorView, keymap, type ViewUpdate } from "@codemirror/view";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { paragraphDirection } from "./paragraphDirection";
+
 type Props = {
   initialText?: string;
   onChange?: (text: string) => void;
@@ -37,6 +39,7 @@ export function MarkdownEditor({ initialText = "", onChange, onSelectionChange }
       doc: initial.current,
       extensions: [
         markdownLanguage,
+        paragraphDirection,
         history(),
         keymap.of([...markdownKeymap, ...historyKeymap, ...defaultKeymap]),
         syntaxHighlighting(defaultHighlightStyle),
