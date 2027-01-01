@@ -107,3 +107,16 @@ dialog [value=discard] { color: light-dark(#a32c21, #ffab99); }
 .markdown :is(.md-code, .md-block) { font-family: monospace; background: var(--tint); }
 .markdown .md-code { border-radius: .25rem; padding-inline: .2em; }
 .markdown .md-wiki { color: var(--accent); text-decoration: underline; cursor: pointer; }
+
+.backlinks { margin-block-start: 1rem; border-block-start: 1px solid var(--line); }
+.backlinks h2 { font-size: 1rem; }
+.backlinks ul { list-style: none; padding: 0; margin: 0; }
+.workspace article .backlinks li button:enabled {
+  background: transparent;
+  color: var(--accent);
+  border: 0;
+  padding: .35rem 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.backlinks button:hover { text-decoration: underline; }
