@@ -4,6 +4,7 @@
   "draft": "Scratchpad",
   "hint": "This draft stays in memory until you close or reload the app. It is not saved to a file.",
   "label": "Markdown editor",
+  "loading": "Loading editor…",
   "redo": "Redo",
   "undo": "Undo"
 }

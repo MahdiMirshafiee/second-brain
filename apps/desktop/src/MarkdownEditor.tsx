@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { defaultKeymap, history, historyKeymap, redo, undo } from "@codemirror/commands";
-import { markdown } from "@codemirror/lang-markdown";
+import { markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { Compartment, EditorState, type SelectionRange } from "@codemirror/state";
 import { EditorView, keymap, type ViewUpdate } from "@codemirror/view";
@@ -31,9 +31,9 @@ export function MarkdownEditor({ initialText = "", onChange, onSelectionChange }
       parent: host.current,
       doc: initial.current,
       extensions: [
-        markdown(),
+        markdownLanguage,
         history(),
-        keymap.of([...historyKeymap, ...defaultKeymap]),
+        keymap.of([...markdownKeymap, ...historyKeymap, ...defaultKeymap]),
         syntaxHighlighting(defaultHighlightStyle),
         EditorView.lineWrapping,
         locale.of([]),
