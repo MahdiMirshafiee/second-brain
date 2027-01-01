@@ -88,3 +88,25 @@ export function createNote({ path, markdown }: Draft): Promise<Revision> {
 export function saveNote({ path, markdown, revision }: Note): Promise<Revision> {
   return request({ command: "save_note", args: { path, markdown, expectedRevision: revision } }, isRevision);
 }
+
+function isLinkGraph(value: unknown): value is LinkGraph {
+  if (!value || typeof value !== "object" ||
+      !("nodes" in value) || !Array.isArray(value.nodes) || !value.nodes.every(isNotePath) ||
+      !("links" in value) || !Array.isArray(value.links)) return false;
+
+  const nodes = new Set<unknown>(value.nodes);
+  return value.links.every((link: unknown) => {
+    if (!link || typeof link !== "object" || !("status" in link) ||
+        !("source" in link) || !nodes.has(link.source)) return false;
+    if (link.status === "resolved") return "target" in link && nodes.has(link.target);
+    if (!("title" in link) || typeof link.title !== "string" || !link.title.trim()) return false;
+    if (link.status === "missing") return true;
+    return link.status === "ambiguous" && "candidates" in link &&
+      Array.isArray(link.candidates) && new Set(link.candidates).size >= 2 &&
+      link.candidates.every((path: unknown) => nodes.has(path));
+  });
+}
+
+export function linkGraph(): Promise<LinkGraph> {
+  return request({ command: "link_graph" }, isLinkGraph);
+}

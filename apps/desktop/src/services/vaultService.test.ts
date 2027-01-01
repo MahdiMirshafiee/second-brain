@@ -2,7 +2,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { expect, it, vi } from "vitest";
 
-import { createNote, listNotes, readNote, saveNote, selectVault } from "./vault";
+import examples from "../../../../crates/sb-vault/tests/contracts.json";
+import { createNote, linkGraph, listNotes, readNote, saveNote, selectVault } from "./vault";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -35,4 +36,19 @@ it("rejects malformed responses and strips arbitrary error details", async () =>
   await expect(readNote(path)).rejects.toEqual({ code: "io" });
   await expect(saveNote(note)).rejects.toEqual({ code: "revisionConflict" });
   await expect(selectVault()).rejects.toEqual({ code: "io" });
+});
+
+it("accepts the shared graph and rejects edges outside the selected vault", async () => {
+  const graph = examples.results.link_graph;
+  ipc.mockResolvedValueOnce(graph);
+  expect(await linkGraph()).toEqual(graph);
+  expect(ipc).toHaveBeenLastCalledWith("link_graph", {});
+  for (const link of [
+    { status: "resolved", source: "Rust.md", target: "../escape.md" },
+    { status: "missing", source: "unknown.md", title: "X" },
+    { status: "ambiguous", source: "Rust.md", title: "X", candidates: ["a/X.md", "a/X.md"] },
+  ]) {
+    ipc.mockResolvedValueOnce({ ...graph, links: [link] });
+    await expect(linkGraph()).rejects.toEqual({ code: "io" });
+  }
 });
