@@ -1,5 +1,8 @@
 {
   "alreadyExists": "A note with that name already exists. Choose another name.",
+  "backlinks": "Backlinks",
+  "backlinksEmpty": "No other notes link here yet.",
+  "backlinksFailed": "Could not load backlinks. Check your notes and reopen the folder.",
   "change": "Change folder",
   "create": "Create note",
   "empty": "No notes yet. Create your first note above.",

@@ -5,12 +5,17 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { linkGraph, type NotePath } from "./services/vault";
 import { watchVault } from "./services/watch";
 import { Explorer } from "./Explorer";
 import i18n from "./i18n";
 import en from "./i18n/locales/en/explorer.json";
 import fa from "./i18n/locales/fa/explorer.json";
 
+vi.mock(import("./services/vault"), async (original) => ({
+  ...await original(),
+  linkGraph: vi.fn(async () => ({ nodes: [], links: [] })),
+}));
 vi.mock("./services/watch", () => ({ watchVault: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), isTauri: () => false }));
 
@@ -228,5 +233,52 @@ it.each([["fa", fa], ["en", en]] as const)(
     await act(async () => dialog.close("discard"));
     expect(ipc).toHaveBeenLastCalledWith("read_note", { path: source });
     expect(editor().state.doc.toString()).toBe(markdown);
+  },
+);
+
+it.each([["fa", fa], ["en", en]] as const)(
+  "refreshes distinct backlinks through cycles, moves and deletion in %s",
+  async (language, labels) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    await i18n.changeLanguage(language);
+    const a = "متن.md", b = "a/X.md", c = "b/X.md", moved = "m/X.md";
+    const note = (path: NotePath) => ({ path, markdown: "", revision: "r" });
+    const edge = (source: NotePath, target: NotePath) => ({ status: "resolved", source, target } as const);
+    const paths = [a, b, c] as const;
+    const graph = vi.mocked(linkGraph);
+    graph.mockResolvedValueOnce({
+      nodes: [...paths], links: [edge(a, a), edge(b, a), edge(b, a), edge(c, a), edge(a, b)],
+    });
+    ipc.mockResolvedValueOnce(true).mockResolvedValueOnce(paths).mockResolvedValueOnce(note(a));
+    await act(async () => root.render(<Explorer />));
+    const receive = vi.mocked(watchVault).mock.calls.at(-1)![0];
+    await click(".open");
+    await click("input[type=radio]");
+    const sources = () => Array.from(host.querySelectorAll(".backlinks button"), (el) => el.textContent);
+    expect(host.querySelector("#backlinks")?.textContent).toBe(labels.backlinks);
+    expect(sources()).toEqual([b, c]);
+    ipc.mockResolvedValueOnce(note(b));
+    await click(".backlinks button");
+    expect(ipc).toHaveBeenLastCalledWith("read_note", { path: b });
+    expect(sources()).toEqual([a]);
+    ipc.mockResolvedValueOnce(note(a));
+    await click(".backlinks button");
+    graph.mockResolvedValueOnce({ nodes: [...paths], links: [edge(b, a)] });
+    ipc.mockResolvedValueOnce([...paths]).mockResolvedValueOnce(note(a));
+    await act(async () => receive({ kind: "modified", path: c }));
+    expect(sources()).toEqual([b]);
+    graph.mockResolvedValueOnce({ nodes: [a, moved, c], links: [edge(moved, a)] });
+    ipc.mockResolvedValueOnce([a, moved, c]).mockResolvedValueOnce(note(a));
+    await act(async () => receive({ kind: "renamed", from: b, to: moved }));
+    expect(sources()).toEqual([moved]);
+    graph.mockResolvedValueOnce({ nodes: [a, c], links: [] });
+    ipc.mockResolvedValueOnce([a, c]).mockResolvedValueOnce(note(a));
+    await act(async () => receive({ kind: "deleted", path: moved }));
+    expect(sources()).toEqual([]);
+    expect(host.querySelector(".backlinks p")?.textContent).toBe(labels.backlinksEmpty);
+    graph.mockRejectedValueOnce({ code: "io" });
+    ipc.mockResolvedValueOnce([a, c]).mockResolvedValueOnce(note(a));
+    await act(async () => receive({ kind: "modified", path: c }));
+    expect(host.querySelector(".backlinks [role=alert]")?.textContent).toBe(labels.backlinksFailed);
   },
 );

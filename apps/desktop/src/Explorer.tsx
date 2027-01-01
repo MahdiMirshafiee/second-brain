@@ -2,6 +2,7 @@
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Backlinks } from "./Backlinks";
 import { Editor } from "./Editor";
 import { useExplorer } from "./hooks/useExplorer";
 
@@ -114,6 +115,7 @@ export function Explorer({ active = true }: { active?: boolean }) {
               )}
               <small>{t("linkHint")}</small>
               <Editor onWikiLink={vault.follow} key={session.generation} initialText={session.note.markdown} onChange={session.setText} />
+              {vault.paths && <Backlinks paths={vault.paths} target={session.note.path} select={vault.select} />}
             </article>
           )}
         </div>
