@@ -1,0 +1,20 @@
+{
+  "alreadyExists": "A note with that name already exists. Choose another name.",
+  "change": "Change folder",
+  "create": "Create note",
+  "empty": "No notes yet. Create your first note above.",
+  "hint": "Enter a name or a path inside an existing folder. The .md extension is optional.",
+  "invalidNote": "Check the note name and try again.",
+  "invalidPath": "Enter a valid note name inside this folder.",
+  "io": "Could not access the folder. Check the drive and try again.",
+  "loading": "Working…",
+  "name": "New note name",
+  "noVault": "Open a folder first.",
+  "notFound": "Folder not found. Use an existing folder.",
+  "notes": "Notes",
+  "open": "Open folder",
+  "permissionDenied": "Check folder permissions or choose another folder.",
+  "placeholder": "Projects/Ideas",
+  "start": "Choose a folder for your notes",
+  "summary": "Open a local folder to browse and create Markdown notes offline."
+}
