@@ -16,5 +16,6 @@
   "permissionDenied": "Check folder permissions or choose another folder.",
   "placeholder": "Projects/Ideas",
   "start": "Choose a folder for your notes",
-  "summary": "Open a local folder to browse and create Markdown notes offline."
+  "summary": "Open a local folder to browse and create Markdown notes offline.",
+  "watchFailed": "Could not refresh changes. Save your work and reopen the folder."
 }
