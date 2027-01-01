@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { useState } from "react";
+import { type RefObject, useState } from "react";
 
-import { createNote, isNotePath, listNotes, selectVault, type NotePath } from "../services/vault";
+import { createNote, isNotePath, listNotes, readNote, selectVault, type NotePath } from "../services/vault";
+import { useNoteSession } from "./useNoteSession";
 
-export function useExplorer() {
+export function useExplorer(active: boolean, dialog: RefObject<HTMLDialogElement | null>) {
   const [paths, setPaths] = useState<NotePath[] | null>(null);
-  const [selected, setSelected] = useState<NotePath>();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const session = useNoteSession(active, busy, dialog);
   const [error, setError] = useState<string>();
 
   async function run(action: () => Promise<void>) {
-    if (busy) return;
+    if (busy || !(await session.canLeave())) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -28,7 +29,7 @@ export function useExplorer() {
     return run(async () => {
       if (!(await selectVault())) return;
       // Selection has changed in Rust even if listing the new vault fails.
-      setSelected(undefined);
+      session.load();
       setName("");
       setPaths(null);
       setPaths(await listNotes());
@@ -43,12 +44,16 @@ export function useExplorer() {
         setError("invalidPath");
         return;
       }
-      await createNote({ path, markdown: "" });
+      const revision = await createNote({ path, markdown: "" });
       setPaths((old) => [...new Set([...(old ?? []), path])].sort());
-      setSelected(path);
+      session.load({ path, revision, markdown: "" });
       setName("");
     });
   }
 
-  return { paths, selected, setSelected, name, setName, busy, error, open, create };
+  function select(path: NotePath) {
+    return run(async () => session.load(await readNote(path)));
+  }
+
+  return { paths, selected: session.note?.path, select, name, setName, busy, error, open, create, session };
 }
