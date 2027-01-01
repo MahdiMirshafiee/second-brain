@@ -178,3 +178,55 @@ it("reloads clean notes, follows moves, and recovers unsaved text after deletion
   await act(async () => root.render(null));
   expect(stop).toHaveBeenCalledOnce();
 });
+
+it.each([["fa", fa], ["en", en]] as const)(
+  "opens nested wikilinks by mouse and keyboard and guards edits in %s",
+  async (language, labels) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    await i18n.changeLanguage(language);
+    await import("./MarkdownEditor");
+    const { EditorView } = await import("@codemirror/view");
+    const source = "کار/متن.md";
+    const target = "work/Draft.md";
+    const markdown = [
+      "---", 'title: "[[metadata]]"', "---", "[[work/Draft|طرح]]", "[[X]] [[missing]]",
+      "`[[inline]]`", "~~~", "[[fenced]]", "~~~", "\\[[escaped]]",
+    ].join("\n");
+    const note = { path: source, markdown, revision: "r1" };
+    const destination = { path: target, markdown: "[[متن]]", revision: "r2" };
+    ipc.mockResolvedValueOnce(true).mockResolvedValueOnce([source, target, "a/X.md", "b/X.md"])
+      .mockResolvedValueOnce(note);
+    await act(async () => root.render(<Explorer />));
+    await click(".open");
+    await click("input[type=radio]");
+    const editor = () => EditorView.findFromDOM(host.querySelector(".cm-content")!)!;
+    expect(Array.from(host.querySelectorAll<HTMLElement>("[data-wiki]"), (el) => el.dataset.wiki))
+      .toEqual(["work/Draft", "X", "missing"]);
+    await click('[data-wiki="X"]');
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(labels.linkAmbiguous);
+    await click('[data-wiki="missing"]');
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(labels.linkMissing);
+    expect(ipc).toHaveBeenCalledTimes(3);
+    ipc.mockResolvedValueOnce(destination);
+    await click('[data-wiki="work/Draft"]');
+    expect(ipc).toHaveBeenLastCalledWith("read_note", { path: target });
+    const shortcut = () => act(async () => {
+      editor().contentDOM.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "Enter", code: "Enter", ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+    });
+    await act(async () => editor().dispatch({
+      changes: { from: destination.markdown.length, insert: "!" }, selection: { anchor: 3 },
+    }));
+    await shortcut();
+    const dialog = host.querySelector("dialog")!;
+    expect(dialog.open).toBe(true);
+    await act(async () => dialog.close("cancel"));
+    expect(editor().state.doc.toString()).toBe("[[متن]]!");
+    ipc.mockResolvedValueOnce(note);
+    await shortcut();
+    await act(async () => dialog.close("discard"));
+    expect(ipc).toHaveBeenLastCalledWith("read_note", { path: source });
+    expect(editor().state.doc.toString()).toBe(markdown);
+  },
+);

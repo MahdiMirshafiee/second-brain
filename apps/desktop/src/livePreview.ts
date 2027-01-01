@@ -3,6 +3,8 @@ import { syntaxTree } from "@codemirror/language";
 import { Prec, type Range } from "@codemirror/state";
 import { Decoration, EditorView } from "@codemirror/view";
 
+import { wikiAt } from "./wikiLinks";
+
 const formats = new Map([
   ["Emphasis", "em"],
   ["StrongEmphasis", "strong"],
@@ -44,6 +46,7 @@ function preview({ state, viewport: { from, to } }: EditorView) {
         ranges.push(hidden.range(start, end));
         return;
       }
+      if (name === "Link" && wikiAt(state, start, end)) return false;
       const heading = /^(?:ATX|Setext)Heading(\d)$/.exec(name);
       const format = heading ? "h" + heading[1] : formats.get(name);
       if (!format) return;

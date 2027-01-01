@@ -90,5 +90,16 @@ export function useExplorer(active: boolean, dialog: RefObject<HTMLDialogElement
     return run(async () => session.load(await readNote(path)));
   }
 
-  return { paths, selected: session.note?.path, select, name, setName, busy, error, open, create, session };
+  // Match the vault's title and explicit-path rules even for unsaved references.
+  function follow(title: string) {
+    const explicit = title.includes("/") || title.endsWith(".md");
+    const file = title.endsWith(".md") ? title : title + ".md";
+    const matches = paths?.filter((path) => (explicit ? path : path.split("/").at(-1)) === file);
+    if (!matches?.[0]) return setError("linkMissing");
+    if (matches.length > 1) return setError("linkAmbiguous");
+    if (matches[0] === selected) return setError(undefined);
+    return select(matches[0]);
+  }
+
+  return { follow, paths, selected: session.note?.path, select, name, setName, busy, error, open, create, session };
 }
