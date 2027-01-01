@@ -61,3 +61,25 @@ it("keeps Markdown, selection and history across renders and releases the view",
     vi.unstubAllGlobals();
   }
 });
+
+it("retains mixed line endings around edits to a Markdown body", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const change = vi.fn();
+  const header = "---\r\ntitle: 'سلام'\r\n---\r\n";
+  try {
+    await act(async () => root.render(
+      <MarkdownEditor initialText={header + "ab\nend"} onChange={change} />,
+    ));
+    const view = EditorView.findFromDOM(host.querySelector<HTMLElement>(".cm-content")!)!;
+    const start = view.state.doc.line(4).from;
+    view.dispatch({ changes: { from: start + 1, insert: "\n" } });
+    expect(change).toHaveBeenLastCalledWith(header + "a\r\nb\nend");
+    undo(view);
+    expect(change).toHaveBeenLastCalledWith(header + "ab\nend");
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

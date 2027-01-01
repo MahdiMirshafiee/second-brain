@@ -1,10 +1,19 @@
 {
   "back": "Back to notes",
+  "closeError": "Close protection is unavailable. Save before closing the app.",
   "deleted": "Selection deleted",
+  "dirty": "Unsaved changes",
+  "discard": "Discard changes",
   "draft": "Scratchpad",
+  "failed": "Save failed. Your edits are still here. Retry or copy the text before leaving.",
   "hint": "This draft stays in memory until you close or reload the app. It is not saved to a file.",
+  "keep": "Keep editing",
   "label": "Markdown editor",
   "loading": "Loading editor…",
   "redo": "Redo",
-  "undo": "Undo"
+  "save": "Save",
+  "saved": "Saved",
+  "saving": "Saving…",
+  "undo": "Undo",
+  "unsaved": "Discard unsaved changes?"
 }

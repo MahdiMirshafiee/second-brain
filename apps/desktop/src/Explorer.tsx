@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Editor } from "./Editor";
 import { useExplorer } from "./hooks/useExplorer";
 
 function Folder() {
@@ -21,66 +23,94 @@ function Folder() {
   );
 }
 
-export function Explorer() {
+export function Explorer({ active = true }: { active?: boolean }) {
   const { t } = useTranslation("explorer");
-  const vault = useExplorer();
+  const { t: edit } = useTranslation("editor");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const vault = useExplorer(active, dialog);
+  const session = vault.session;
+  const locked = vault.busy || session.saving;
   const open = (
-    <button className="open" aria-disabled={vault.busy} onClick={vault.open}>
+    <button className="open" aria-disabled={locked} onClick={vault.open}>
       {t(vault.paths ? "change" : "open")}
     </button>
   );
 
   return (
-    <section className={vault.paths ? "explorer" : "welcome"}>
-      {!vault.paths ? (
-        <>
-          <Folder />
-          <h1>{t("start")}</h1>
-          <p>{t("summary")}</p>
-          {open}
-        </>
-      ) : (
-        <>
-          <div className="toolbar">
-            <h1 id="notes">{t("notes")}</h1>
+    <>
+      <section hidden={!active} className={vault.paths ? "explorer" : "welcome"}>
+        {!vault.paths ? (
+          <>
+            <Folder />
+            <h1>{t("start")}</h1>
+            <p>{t("summary")}</p>
             {open}
-          </div>
-          <form onSubmit={(event) => { event.preventDefault(); void vault.create(); }}>
-            <label htmlFor="note-name">{t("name")}</label>
-            <div className="entry">
-              <input autoFocus id="note-name" dir={vault.name ? "auto" : undefined} aria-describedby="hint" placeholder={t("placeholder")}
-                value={vault.name} readOnly={vault.busy} onChange={(e) => vault.setName(e.target.value)} />
-              <button aria-disabled={vault.busy}>{t("create")}</button>
+          </>
+        ) : (
+          <>
+            <div className="toolbar">
+              <h1 id="notes">{t("notes")}</h1>
+              {open}
             </div>
-            <small id="hint">{t("hint")}</small>
-          </form>
-        </>
-      )}
-      {vault.busy && <p role="status">{t("loading")}</p>}
-      {vault.error && <p role="alert">{t(vault.error)}</p>}
-      {vault.paths && !vault.paths.length && !vault.busy && <p role="status">{t("empty")}</p>}
-      {vault.paths && vault.paths.length > 0 && (
-        <fieldset aria-labelledby="notes" disabled={vault.busy}>
-          {vault.paths.map((path) => {
-            const parts = path.split("/");
-            const file = parts.pop();
-            return (
-              <label className="note" key={path}>
-                <input type="radio" name="note" autoFocus={vault.selected === path} checked={vault.selected === path}
-                  value={path} onChange={() => vault.setSelected(path)} />
-                <span>
-                  <bdi dir="ltr">{file}</bdi>
-                  {parts.length > 0 && <small dir="ltr">
-                    {parts.map((part, index) => (
-                      <span key={index}>{index > 0 && " / "}<bdi>{part}</bdi></span>
-                    ))}
-                  </small>}
-                </span>
-              </label>
-            );
-          })}
-        </fieldset>
-      )}
-    </section>
+            <form onSubmit={(event) => { event.preventDefault(); void vault.create(); }}>
+              <label htmlFor="note-name">{t("name")}</label>
+              <div className="entry">
+                <input autoFocus id="note-name" dir={vault.name ? "auto" : undefined} aria-describedby="hint" placeholder={t("placeholder")}
+                  value={vault.name} readOnly={vault.busy} onChange={(e) => vault.setName(e.target.value)} />
+                <button aria-disabled={locked}>{t("create")}</button>
+              </div>
+              <small id="hint">{t("hint")}</small>
+            </form>
+          </>
+        )}
+        {vault.busy && <p role="status">{t("loading")}</p>}
+        {vault.error && <p role="alert">{t(vault.error)}</p>}
+        {vault.paths && !vault.paths.length && !vault.busy && <p role="status">{t("empty")}</p>}
+        {session.closeError && <p role="alert">{edit("closeError")}</p>}
+        <div className={session.note ? "workspace" : undefined}>
+          {vault.paths && vault.paths.length > 0 && (
+            <fieldset aria-labelledby="notes" aria-disabled={locked}>
+              {vault.paths.map((path) => {
+                const parts = path.split("/");
+                const file = parts.pop();
+                return (
+                  <label className="note" key={path}>
+                    <input type="radio" name="note" autoFocus={vault.selected === path} checked={vault.selected === path}
+                      value={path} onChange={() => void vault.select(path)} />
+                    <span>
+                      <bdi dir="ltr">{file}</bdi>
+                      {parts.length > 0 && <small dir="ltr">
+                        {parts.map((part, index) => (
+                          <span key={index}>{index > 0 && " / "}<bdi>{part}</bdi></span>
+                        ))}
+                      </small>}
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+          )}
+          {session.note && (
+            <article inert={vault.busy}>
+              <div className="toolbar">
+                <bdi dir="ltr">{session.note.path}</bdi>
+                <button disabled={session.saving || !session.dirty} onClick={session.save}>{edit("save")}</button>
+              </div>
+              <p role="status">{edit(session.saving ? "saving" : session.dirty ? "dirty" : "saved")}</p>
+              {session.failed && session.dirty && <p role="alert">{edit("failed")}</p>}
+              <Editor key={session.note.path} initialText={session.note.markdown} onChange={session.setText} />
+            </article>
+          )}
+        </div>
+      </section>
+      {session.note && <dialog ref={dialog} aria-labelledby="unsaved">
+        <h2 id="unsaved">{edit("unsaved")}</h2>
+        <p><bdi dir="ltr">{session.note?.path}</bdi></p>
+        <form method="dialog" className="entry">
+          <button value="cancel">{edit("keep")}</button>
+          <button value="discard">{edit("discard")}</button>
+        </form>
+      </dialog>}
+    </>
   );
 }

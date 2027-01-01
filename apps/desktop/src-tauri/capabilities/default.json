@@ -3,7 +3,8 @@
   "permissions": [
     "allow-active-vault",
     "allow-app-info",
-    "core:default"
+    "core:default",
+    "core:window:allow-destroy"
   ],
   "windows": ["main"]
 }

@@ -95,3 +95,38 @@ fn commands_are_scoped_to_the_selected_vault_and_main_window() {
         Err(json!({"code":"notFound"}))
     );
 }
+
+#[test]
+fn saved_markdown_survives_a_fresh_app_session() {
+    let root = tempdir().unwrap();
+    let path = "طرح.md";
+    let source = "---\r\ntitle: 'سلام'\r\n# keep this comment\r\n---\r\n\r\n**Hello** دنیا\r\n";
+    for first in [true, false] {
+        let app = crate::configure(mock_builder())
+            .build(crate::context())
+            .unwrap();
+        let window = WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        app.state::<ActiveVault>()
+            .select(Some(root.path()))
+            .unwrap();
+        if first {
+            let revision =
+                call(&window, "create_note", json!({"path":path,"markdown":""})).unwrap();
+            call(
+                &window,
+                "save_note",
+                json!({"path":path,"markdown":source,"expectedRevision":revision}),
+            )
+            .unwrap();
+            assert_eq!(
+                std::fs::read(root.path().join(path)).unwrap(),
+                source.as_bytes()
+            );
+        } else {
+            let reopened = call(&window, "read_note", json!({"path":path})).unwrap();
+            assert_eq!(reopened["markdown"], source);
+        }
+    }
+}

@@ -10,7 +10,7 @@ import i18n from "./i18n";
 import en from "./i18n/locales/en/explorer.json";
 import fa from "./i18n/locales/fa/explorer.json";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), isTauri: () => false }));
 
 const ipc = vi.mocked(invoke);
 const host = document.createElement("div");
@@ -35,6 +35,7 @@ it.each([["fa", "rtl", fa], ["en", "ltr", en]] as const)(
     const paths = ["کار/طرح.md", "خانه/طرح.md"];
     ipc.mockResolvedValueOnce(true).mockResolvedValueOnce(paths);
     await click(".open");
+    ipc.mockResolvedValueOnce({ path: paths[0], markdown: "سلام", revision: "r1" });
     await click('input[value="کار/طرح.md"]');
     const selected = () => host.querySelector<HTMLInputElement>(":checked")?.value;
     ipc.mockResolvedValueOnce(false);
@@ -78,4 +79,54 @@ it("reports loading and clears stale notes when listing a new vault fails", asyn
   await act(async () => reject({ code: "permissionDenied" }));
   expect(host.textContent).toContain(en.permissionDenied);
   expect(host.querySelector("form")).toBeNull();
+});
+
+it("keeps the editor recoverable after failure and retains edits made during a save", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  await i18n.changeLanguage("en");
+  await act(async () => root.render(<Explorer />));
+  const path = "طرح.md";
+  const markdown = "---\r\ntitle: 'سلام'\r\n---\r\nFirst\nBody";
+  ipc.mockResolvedValueOnce(true).mockResolvedValueOnce([path, "other.md"])
+    .mockResolvedValueOnce({ path, markdown, revision: "r1" });
+  await click(".open");
+  await click("input[type=radio]");
+  await act(async () => { await import("./MarkdownEditor"); });
+  const { EditorView } = await import("@codemirror/view");
+  const editor = EditorView.findFromDOM(host.querySelector<HTMLElement>(".cm-content")!)!;
+  const append = (insert: string) => act(async () => {
+    editor.dispatch({ changes: { from: editor.state.doc.length, insert } });
+  });
+  const save = (ctrlKey: boolean) => act(async () => {
+    const event = new KeyboardEvent("keydown", { code: "KeyS", ctrlKey, metaKey: !ctrlKey, cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  await append("!");
+  ipc.mockRejectedValueOnce({ code: "revisionConflict" });
+  await save(true);
+  expect(host.querySelector("article [role=alert]")).not.toBeNull();
+  expect(editor.state.doc.toString()).toContain("Body!");
+  for (const selector of ['input[value="other.md"]', ".open"]) {
+    await click(selector);
+    const dialog = host.querySelector("dialog")!;
+    expect(dialog.open).toBe(true);
+    await act(async () => dialog.close("cancel"));
+    expect(host.querySelector<HTMLInputElement>(":checked")?.value).toBe(path);
+  }
+  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+
+  let finish!: (value: string) => void;
+  ipc.mockReturnValueOnce(new Promise<string>((resolve) => { finish = resolve; }));
+  await save(false);
+  expect(ipc).toHaveBeenLastCalledWith("save_note", { path, markdown: markdown + "!", expectedRevision: "r1" });
+  await append("?");
+  await act(async () => finish("r2"));
+  expect(host.querySelector("article [role=status]")?.textContent).toBe("Unsaved changes");
+  ipc.mockResolvedValueOnce("r3");
+  await save(true);
+  expect(ipc).toHaveBeenLastCalledWith("save_note", { path, markdown: markdown + "!?", expectedRevision: "r2" });
+  expect(host.querySelector("article [role=status]")?.textContent).toBe("Saved");
+  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
 });
