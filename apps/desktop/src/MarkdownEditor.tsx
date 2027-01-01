@@ -20,13 +20,18 @@ export function MarkdownEditor({ initialText = "", onChange, onSelectionChange }
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const initial = useRef(initialText);
-  const notify = useEffectEvent((update: ViewUpdate) => {
-    if (update.docChanged) onChange?.(update.state.doc.toString());
+  const notify = useEffectEvent((update: ViewUpdate, endings: string[]) => {
+    let line = 0;
+    if (update.docChanged) onChange?.(update.state.doc.toString().replace(/\n/g, () => endings[line++] ?? "\n"));
     if (update.selectionSet || update.docChanged) onSelectionChange?.(update.state.selection.main);
   });
 
   useEffect(() => {
     if (!host.current) return;
+    // CodeMirror uses one offset per line break. Preserve untouched CRLF and LF
+    // boundaries even when the frontmatter and body have different endings.
+    let endings: string[] = initial.current.match(/\r\n?|\n/g) ?? [];
+    const separator = endings[0] ?? "\n";
     const editor = new EditorView({
       parent: host.current,
       doc: initial.current,
@@ -37,7 +42,21 @@ export function MarkdownEditor({ initialText = "", onChange, onSelectionChange }
         syntaxHighlighting(defaultHighlightStyle),
         EditorView.lineWrapping,
         locale.of([]),
-        EditorView.updateListener.of((update) => notify(update)),
+        EditorView.updateListener.of((update) => {
+          let offset = 0;
+          update.changes.iterChanges((from, to, _start, _end, inserted) => {
+            const first = update.startState.doc.lineAt(from).number;
+            const removed = update.startState.doc.lineAt(to).number - first;
+            if (removed || inserted.lines > 1) {
+              const index = first - 1 + offset;
+              endings = endings.slice(0, index).concat(
+                Array<string>(inserted.lines - 1).fill(separator), endings.slice(index + removed),
+              );
+              offset += inserted.lines - 1 - removed;
+            }
+          });
+          notify(update, endings);
+        }),
       ],
     });
     view.current = editor;
